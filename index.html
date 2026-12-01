@@ -1,0 +1,2955 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FenWatch — LEO Flood-Monitoring Satellite Engineering Design Review</title>
+
+  <!-- Google Fonts: Inter (UI & Engineering Prose) + JetBrains Mono (Telemetry, Equations & Units) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+          },
+          colors: {
+            space: {
+              950: '#050911',
+              900: '#080e1a',
+              850: '#0c1526',
+              800: '#111d33',
+              700: '#1b2c4a',
+            },
+            telemetry: {
+              cyan: '#00d4ff',
+              blue: '#0ea5e9',
+              teal: '#14b8a6',
+              nominal: '#10b981',
+              warn: '#f59e0b',
+              alert: '#ef4444',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js r128 for Interactive 3D Spacecraft CAD Visualization -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* ==========================================================================
+       AEROSPACE MISSION CONSOLE DESIGN TOKENS & STRUCTURAL GRID STYLING
+       ========================================================================== */
+    :root {
+      --bg-primary: #050911;
+      --bg-panel: #0a1220;
+      --bg-panel-elevated: #0f1a2e;
+      --border-subtle: rgba(56, 189, 248, 0.16);
+      --border-strong: rgba(0, 212, 255, 0.38);
+      --accent-cyan: #00d4ff;
+      --accent-teal: #14b8a6;
+      --status-nominal: #10b981;
+      --status-warn: #f59e0b;
+      --text-primary: #f0f6fc;
+      --text-secondary: #94a3b8;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: 'Inter', system-ui, sans-serif;
+      background-image:
+        linear-gradient(to right, rgba(14, 165, 233, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 165, 233, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      overflow-x: hidden;
+    }
+
+    /* Engineering Panel Container with Corner Reticle Accents */
+    .eng-panel {
+      background: linear-gradient(180deg, rgba(12, 21, 38, 0.92) 0%, rgba(8, 14, 26, 0.96) 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: 0.75rem;
+      position: relative;
+      box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+    }
+
+    .eng-panel-header {
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(15, 26, 46, 0.65);
+      border-top-left-radius: 0.75rem;
+      border-top-right-radius: 0.75rem;
+    }
+
+    /* Custom Range Slider for Exploded View & Orbital Phase */
+    input[type="range"].eng-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #13223b;
+      height: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 212, 255, 0.25);
+    }
+
+    input[type="range"].eng-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #00d4ff;
+      cursor: pointer;
+      border: 2px solid #050911;
+      box-shadow: 0 0 10px rgba(0, 212, 255, 0.6);
+    }
+
+    input[type="range"].eng-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #00d4ff;
+      cursor: pointer;
+      border: 2px solid #050911;
+      box-shadow: 0 0 10px rgba(0, 212, 255, 0.6);
+    }
+
+    /* Numeric Input Styling */
+    .eng-input {
+      background-color: #070d18;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #f0f6fc;
+      font-family: 'JetBrains Mono', monospace;
+      border-radius: 0.5rem;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.875rem;
+      width: 100%;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .eng-input:focus {
+      outline: none;
+      border-color: #00d4ff;
+      box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.18);
+    }
+
+    /* Three.js Viewport & Canvas Sizing */
+    #satellite-canvas-container {
+      width: 100%;
+      height: 460px;
+      position: relative;
+      cursor: grab;
+      touch-action: none;
+      border-radius: 0.65rem;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #0d1b33 0%, #050911 85%);
+    }
+
+    #satellite-canvas-container:active {
+      cursor: grabbing;
+    }
+
+    @media (min-width: 1024px) {
+      #satellite-canvas-container {
+        height: 540px;
+      }
+    }
+
+    #orbit-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Active Tab Button */
+    .tab-btn.active {
+      background: rgba(0, 212, 255, 0.14);
+      border-color: #00d4ff;
+      color: #ffffff;
+    }
+
+    /* Workflow Data Packet Pulse Animation */
+    @keyframes packetFlow {
+      0% { stroke-dashoffset: 24; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    .animated-link {
+      stroke-dasharray: 6 6;
+      animation: packetFlow 1.2s linear infinite;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ========================================================================
+       STICKY AEROSPACE TELEMETRY HEADER & NAVIGATION
+       ======================================================================== -->
+  <header class="sticky top-0 z-50 bg-[#050911]/95 backdrop-blur-md border-b border-sky-500/20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <!-- Mission Identifier -->
+        <a href="#overview" class="flex items-center gap-3 group">
+          <div class="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-400/40 flex items-center justify-center text-cyan-400 group-hover:border-cyan-300 transition">
+            <!-- Custom SVG Orbital Reticle Icon -->
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="4" />
+              <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-25 12 12)" />
+              <circle cx="18.5" cy="7.5" r="1.5" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold tracking-tight text-white text-base sm:text-lg">FENWATCH</span>
+              <span class="hidden sm:inline-block font-mono text-[11px] px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                CONFIG-C // PDR
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400 font-mono hidden md:block">LEO FLOOD-MONITORING SPACECRAFT DESIGN REVIEW</p>
+          </div>
+        </a>
+
+        <!-- Desktop Navigation -->
+        <nav aria-label="Primary Engineering Sections" class="hidden xl:flex items-center gap-1 text-xs font-medium text-slate-300">
+          <a href="#overview" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">Overview</a>
+          <a href="#model-3d" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">3D Spacecraft</a>
+          <a href="#subsystems" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">Subsystems</a>
+          <a href="#orbit" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">Orbit &amp; Eclipse</a>
+          <a href="#calculations" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">Calculations</a>
+          <a href="#workflow" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">Data Workflow</a>
+          <a href="#design-review" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">Design Review</a>
+          <a href="#assumptions" class="px-3 py-2 rounded-md hover:text-cyan-300 hover:bg-slate-800/60 transition">Assumptions</a>
+        </nav>
+
+        <!-- Status Pill & Mobile Menu Toggle -->
+        <div class="flex items-center gap-3">
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-mono text-xs">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>BASELINE: PASS</span>
+          </div>
+          <button id="mobile-menu-btn" type="button" aria-label="Toggle Navigation Menu" class="xl:hidden p-2.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:text-cyan-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Dropdown Navigation -->
+      <nav id="mobile-nav" class="hidden xl:hidden pb-4 pt-2 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-medium">
+        <a href="#overview" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">A. Overview</a>
+        <a href="#model-3d" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">B. 3D Spacecraft</a>
+        <a href="#subsystems" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">C. Subsystems</a>
+        <a href="#orbit" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">D. Mission &amp; Orbit</a>
+        <a href="#calculations" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">E. Calculations</a>
+        <a href="#workflow" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">F. Data Workflow</a>
+        <a href="#design-review" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">G. Design Review</a>
+        <a href="#assumptions" class="p-2.5 rounded-lg bg-slate-900/90 text-slate-200 hover:text-cyan-300 border border-slate-800">H. Assumptions</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-16">
+
+    <!-- ======================================================================
+         SECTION A: HOME / MISSION OVERVIEW
+         ====================================================================== -->
+    <section id="overview" class="space-y-8 pt-2">
+      <div class="eng-panel p-6 sm:p-8 lg:p-10">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
+          <div class="space-y-4 max-w-3xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/30 font-mono text-xs text-cyan-300">
+              <span>MISSION ARCHITECTURE BRIEF</span>
+              <span class="text-slate-500">|</span>
+              <span>LOW EARTH ORBIT (500 km)</span>
+            </div>
+            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
+              FenWatch <span class="text-cyan-400 font-normal">Earth Observation Satellite</span>
+            </h1>
+            <p class="text-slate-300 text-base sm:text-lg leading-relaxed">
+              FenWatch is a compact, 9.0 kg Low Earth Orbit (LEO) spacecraft engineered for rapid optical flood detection and inundation mapping. Equipped with a dual-band 8-bit multispectral camera at 20 m ground sampling distance, FenWatch captures, losslessly compresses, and downlinks flood imagery to ground stations within a strict 180-minute end-user delivery deadline.
+            </p>
+            <div class="flex flex-wrap gap-3 pt-2">
+              <a href="#model-3d" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition shadow-lg shadow-cyan-500/20">
+                <span>Inspect 3D Spacecraft Model</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+              </a>
+              <a href="#calculations" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-slate-800/90 hover:bg-slate-800 text-slate-100 border border-slate-700 hover:border-cyan-400/40 font-medium text-sm transition">
+                <span>Open Engineering Calculators</span>
+              </a>
+              <a href="#design-review" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-slate-800/90 hover:bg-slate-800 text-slate-100 border border-slate-700 hover:border-cyan-400/40 font-medium text-sm transition">
+                <span>Configuration C Compliance</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Quick Configuration Summary Card -->
+          <div class="lg:w-80 bg-slate-950/80 border border-cyan-500/25 rounded-xl p-5 space-y-3 shrink-0">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <span class="font-mono text-xs uppercase tracking-wider text-cyan-300">Selected Baseline</span>
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Config C</span>
+            </div>
+            <div class="space-y-2 text-xs font-mono">
+              <div class="flex justify-between">
+                <span class="text-slate-400">Spacecraft Mass:</span>
+                <span class="text-white font-semibold">9.0 kg <span class="text-slate-500">/ 10.0 kg</span></span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Unallocated Margin:</span>
+                <span class="text-emerald-400 font-semibold">1.0 kg (≥ 1.0 kg)</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Imaging Power:</span>
+                <span class="text-white font-semibold">25 W <span class="text-slate-500">/ 30 W</span></span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Compressed Batch:</span>
+                <span class="text-white font-semibold">12 MB <span class="text-slate-500">(2:1)</span></span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">3-Min Pass Margin:</span>
+                <span class="text-emerald-400 font-semibold">18.0 MB ≥ 14.4 MB</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6 Key Mission Specification Telemetry Panels -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mt-8 pt-8 border-t border-slate-800/80">
+          <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-4">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Spacecraft Mass</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-white">9.0 <span class="text-sm font-normal text-cyan-400">kg</span></div>
+            <div class="mt-1 text-xs text-slate-400">Max limit: 10.0 kg (1.0 kg margin)</div>
+          </div>
+
+          <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-4">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Ground Sampling</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-white">20 <span class="text-sm font-normal text-cyan-400">m GSD</span></div>
+            <div class="mt-1 text-xs text-slate-400">2 spectral bands, 8-bit depth</div>
+          </div>
+
+          <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-4">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Peak Power</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-white">25 <span class="text-sm font-normal text-cyan-400">W</span></div>
+            <div class="mt-1 text-xs text-slate-400">Imaging load (30 W max ceiling)</div>
+          </div>
+
+          <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-4">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Orbital Cycle</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-white">95 <span class="text-sm font-normal text-cyan-400">min</span></div>
+            <div class="mt-1 text-xs text-slate-400">60 min sunlight / 35 min eclipse</div>
+          </div>
+
+          <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-4">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Downlink Rate</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-white">0.8 <span class="text-sm font-normal text-cyan-400">Mbit/s</span></div>
+            <div class="mt-1 text-xs text-slate-400">6 min nominal / 3 min short pass</div>
+          </div>
+
+          <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-4">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Delivery Deadline</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-white">180 <span class="text-sm font-normal text-cyan-400">min</span></div>
+            <div class="mt-1 text-xs text-slate-400">Observation to user flood map</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION B: INTERACTIVE 3D SATELLITE MODEL (THREE.JS)
+         ====================================================================== -->
+    <section id="model-3d" class="space-y-6">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <div class="font-mono text-xs text-cyan-400 uppercase tracking-wider">Section B // Spacecraft Configuration &amp; Layout</div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Interactive 3D Satellite Model</h2>
+          <p class="text-slate-400 text-sm mt-1 max-w-3xl">
+            Inspect FenWatch's physical subsystem architecture. Drag to orbit, scroll/pinch to zoom, toggle the exploded assembly view to inspect internal avionics and battery decks, or click any subsystem for engineering specifications.
+          </p>
+        </div>
+        <div class="font-mono text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 px-3 py-1.5 rounded-lg">
+          Note: Structural geometry is an illustrative CAD representation scaled to the 9.0 kg mass budget.
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- 3D Viewport & Interactive Controls (8 Cols) -->
+        <div class="lg:col-span-8 eng-panel p-4 space-y-4">
+          <!-- Top Viewport Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-800">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-reset-cam" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 border border-slate-700 transition">
+                Reset View
+              </button>
+              <button id="btn-toggle-rotate" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-xs font-mono text-cyan-300 border border-cyan-500/40 transition">
+                Auto-Rotate: ON
+              </button>
+              <button id="btn-toggle-explode" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 border border-slate-700 transition">
+                Exploded View: OFF
+              </button>
+            </div>
+
+            <!-- Explode Factor Slider -->
+            <div class="flex items-center gap-3 flex-1 min-w-[200px] max-w-xs">
+              <label for="explode-slider" class="font-mono text-xs text-slate-400 whitespace-nowrap">Explode:</label>
+              <input id="explode-slider" type="range" min="0" max="100" value="0" class="eng-slider w-full" />
+              <span id="explode-val" class="font-mono text-xs text-cyan-300 w-9 text-right">0%</span>
+            </div>
+          </div>
+
+          <!-- Three.js Canvas Container -->
+          <div id="satellite-canvas-container">
+            <!-- Coordinate & Axis Overlay -->
+            <div class="absolute top-3 left-3 pointer-events-none font-mono text-[11px] text-slate-400 bg-slate-950/75 px-2.5 py-1.5 rounded border border-slate-800 space-y-0.5">
+              <div class="text-cyan-300 font-semibold">FENWATCH-BUS // CONFIG-C</div>
+              <div>+Z: Zenith (Space) &nbsp;|&nbsp; -Z: Nadir (Earth)</div>
+              <div>±Y: Solar Array Wings &nbsp;|&nbsp; +X: Radiator</div>
+            </div>
+
+            <!-- Interactive Gesture Hint -->
+            <div class="absolute bottom-3 left-3 pointer-events-none font-mono text-[11px] text-slate-400 bg-slate-950/75 px-2.5 py-1 rounded border border-slate-800">
+              Drag: Rotate &bull; Scroll/Pinch: Zoom &bull; Click Part: Inspect
+            </div>
+
+            <!-- Active Selection Badge inside Viewport -->
+            <div id="viewport-selection-badge" class="absolute top-3 right-3 pointer-events-none font-mono text-xs bg-cyan-950/85 text-cyan-200 border border-cyan-400/40 px-3 py-1.5 rounded-lg shadow">
+              Selected: <span id="badge-part-name" class="font-bold text-white">Full Spacecraft Assembly</span>
+            </div>
+          </div>
+
+          <!-- Component Quick-Select Pills -->
+          <div>
+            <div class="font-mono text-[11px] uppercase tracking-wider text-slate-400 mb-2">Select Subsystem Assembly:</div>
+            <div id="part-selector-pills" class="flex flex-wrap gap-2">
+              <button type="button" data-part="all" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-cyan-400 bg-cyan-500/20 text-white transition">
+                All Systems
+              </button>
+              <button type="button" data-part="payload" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-cyan-400/50 transition">
+                1. Payload Camera (2.4 kg)
+              </button>
+              <button type="button" data-part="solar" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-cyan-400/50 transition">
+                2a. Solar Arrays (EPS)
+              </button>
+              <button type="button" data-part="battery" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-cyan-400/50 transition">
+                2b. Battery &amp; PCDU (EPS)
+              </button>
+              <button type="button" data-part="comms" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-cyan-400/50 transition">
+                3. Comms Antenna &amp; RF
+              </button>
+              <button type="button" data-part="structure" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-cyan-400/50 transition">
+                4. Primary Structure (1.6 kg)
+              </button>
+              <button type="button" data-part="avionics" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-cyan-400/50 transition">
+                5. Avionics &amp; ADCS
+              </button>
+              <button type="button" data-part="thermal" class="part-pill px-3 py-1.5 rounded-lg text-xs font-mono border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-cyan-400/50 transition">
+                6. Thermal Control &amp; Radiator
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Technical Inspector Panel Beside the 3D Model (4 Cols) -->
+        <aside class="lg:col-span-4 eng-panel p-5 sm:p-6 space-y-5" aria-live="polite">
+          <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-4">
+            <div>
+              <span id="inspector-tag" class="font-mono text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                SYSTEM OVERVIEW
+              </span>
+              <h3 id="inspector-title" class="text-xl font-bold text-white mt-2">FenWatch Flight Bus (Config C)</h3>
+            </div>
+          </div>
+
+          <!-- Key Telemetry Metrics for Selected Component -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+              <div class="text-[11px] font-mono text-slate-400">Allocated Mass</div>
+              <div id="inspector-mass" class="font-mono text-base font-bold text-white mt-0.5">9.0 kg total</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+              <div class="text-[11px] font-mono text-slate-400">Power / Data Role</div>
+              <div id="inspector-power" class="font-mono text-base font-bold text-cyan-300 mt-0.5">25 W peak / 18 W avg</div>
+            </div>
+          </div>
+
+          <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+            <div>
+              <h4 class="font-mono text-xs uppercase tracking-wider text-slate-400 mb-1">Engineering Function</h4>
+              <p id="inspector-desc">
+                Integrated 9.0 kg Low Earth Orbit spacecraft carrying a nadir-pointing dual-band optical flood-monitoring payload, deployable solar wings, internal battery/avionics decks, RF downlink antenna, and passive/active thermal control.
+              </p>
+            </div>
+
+            <div>
+              <h4 class="font-mono text-xs uppercase tracking-wider text-slate-400 mb-1">Verified Assignment Parameters</h4>
+              <ul id="inspector-specs" class="space-y-1.5 font-mono text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+                <li>&bull; Total Mass: 9.0 kg (10.0 kg max limit)</li>
+                <li>&bull; Subsystem Sum: 8.8 kg (+0.2 kg reconciliation)</li>
+                <li>&bull; Unallocated Margin: 1.0 kg (≥ 1.0 kg req)</li>
+                <li>&bull; Orbit: 500,000 m altitude, 95 min period</li>
+              </ul>
+            </div>
+
+            <div class="bg-sky-950/30 border border-sky-500/20 rounded-lg p-3 text-xs text-slate-300">
+              <span class="font-mono font-semibold text-cyan-300">Inspection Tip:</span>
+              <span id="inspector-tip">Activate "Exploded View" above to separate outer MLI panels and view the internal battery, reaction wheels, and onboard computer deck.</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION C: SATELLITE SUBSYSTEMS
+         ====================================================================== -->
+    <section id="subsystems" class="space-y-6">
+      <div>
+        <div class="font-mono text-xs text-cyan-400 uppercase tracking-wider">Section C // Spacecraft Subsystem Architecture</div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Satellite Subsystems Engineering</h2>
+        <p class="text-slate-400 text-sm mt-1 max-w-3xl">
+          Detailed technical breakdown of all six spacecraft subsystems, their physical roles, verified mission parameters, and embedded interactive subsystem sizing tools.
+        </p>
+      </div>
+
+      <!-- Subsystem Selector Tabs -->
+      <div role="tablist" aria-label="Satellite Subsystems" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <button type="button" role="tab" aria-selected="true" data-subtab="payload" class="tab-btn active p-3 rounded-lg border border-slate-700 bg-slate-900/90 text-left transition">
+          <div class="font-mono text-[11px] text-cyan-400">01 // 2.4 kg</div>
+          <div class="font-semibold text-sm text-white mt-0.5">Payload</div>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-subtab="eps" class="tab-btn p-3 rounded-lg border border-slate-700 bg-slate-900/90 text-left transition">
+          <div class="font-mono text-[11px] text-cyan-400">02 // 2.1 kg</div>
+          <div class="font-semibold text-sm text-white mt-0.5">Electrical Power</div>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-subtab="comms" class="tab-btn p-3 rounded-lg border border-slate-700 bg-slate-900/90 text-left transition">
+          <div class="font-mono text-[11px] text-cyan-400">03 // Shared 2.7 kg</div>
+          <div class="font-semibold text-sm text-white mt-0.5">Communications</div>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-subtab="structure" class="tab-btn p-3 rounded-lg border border-slate-700 bg-slate-900/90 text-left transition">
+          <div class="font-mono text-[11px] text-cyan-400">04 // 1.6 kg</div>
+          <div class="font-semibold text-sm text-white mt-0.5">Structure &amp; Mech</div>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-subtab="avionics" class="tab-btn p-3 rounded-lg border border-slate-700 bg-slate-900/90 text-left transition">
+          <div class="font-mono text-[11px] text-cyan-400">05 // Shared 2.7 kg</div>
+          <div class="font-semibold text-sm text-white mt-0.5">Avionics &amp; ADCS</div>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-subtab="thermal" class="tab-btn p-3 rounded-lg border border-slate-700 bg-slate-900/90 text-left transition">
+          <div class="font-mono text-[11px] text-cyan-400">06 // Passive/Active</div>
+          <div class="font-semibold text-sm text-white mt-0.5">Thermal Control</div>
+        </button>
+      </div>
+
+      <!-- Subsystem Panels -->
+      <div class="eng-panel p-6 sm:p-8">
+        <!-- 1. PAYLOAD PANEL -->
+        <div id="subpanel-payload" class="subpanel grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="inline-block font-mono text-xs px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              SUBSYSTEM 01 // EARTH-OBSERVATION OPTICAL PAYLOAD
+            </div>
+            <h3 class="text-2xl font-bold text-white">Dual-Band Multispectral Flood Camera</h3>
+            <p class="text-slate-300 text-sm leading-relaxed">
+              FenWatch employs Configuration C's standard nadir-pointing Earth-observation optical camera (mass: <span class="font-mono text-white">2.4 kg</span>, peak imaging power: <span class="font-mono text-white">25 W</span>). The instrument captures <span class="font-mono text-white">1,000 × 1,000</span> pixel frames across <span class="font-mono text-white">two 8-bit spectral bands</span> at a <span class="font-mono text-white">20 m</span> ground sampling distance (GSD), providing a <span class="font-mono text-white">20 km × 20 km</span> ground footprint per frame.
+            </p>
+            <div class="space-y-2 text-sm text-slate-300">
+              <h4 class="font-mono text-xs uppercase tracking-wider text-cyan-300">Role in Flood-Affected Area Identification</h4>
+              <p class="leading-relaxed">
+                Standing floodwater exhibits distinct spectral reflectance across two separated optical bands (typically visible reflectance vs. strong near-infrared absorption by water). Comparing pixel intensity ratios across the two 8-bit bands allows ground algorithms to separate open floodwater and saturated soils from dry land, vegetation, and urban surfaces at 20 m spatial resolution—sufficient to resolve inundated river valleys, agricultural basins, and major road corridors.
+              </p>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-xl p-5 space-y-3 font-mono text-xs">
+            <div class="text-cyan-300 font-semibold border-b border-slate-800 pb-2">PAYLOAD TELEMETRY &amp; DATA VOLUME</div>
+            <div class="flex justify-between py-1 border-b border-slate-900">
+              <span class="text-slate-400">Camera Mass:</span>
+              <span class="text-white">2.4 kg</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-slate-900">
+              <span class="text-slate-400">Imaging Power Demand:</span>
+              <span class="text-white">25 W (≤ 30 W limit)</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-slate-900">
+              <span class="text-slate-400">Ground Sampling Distance:</span>
+              <span class="text-white">20 m (meets ≤ 20 m req)</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-slate-900">
+              <span class="text-slate-400">Frame Array &amp; Depth:</span>
+              <span class="text-white">1,000 × 1,000 px × 2 bands × 8 bit</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-slate-900">
+              <span class="text-slate-400">Raw Single Frame Size:</span>
+              <span class="text-white">2,000,000 bytes = 2.0 MB</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-slate-900">
+              <span class="text-slate-400">12-Image Batch (Raw):</span>
+              <span class="text-white">24.0 MB (1 MB = 10⁶ B)</span>
+            </div>
+            <div class="flex justify-between py-1">
+              <span class="text-slate-400">12-Image Batch (2:1 Lossless):</span>
+              <span class="text-emerald-400 font-semibold">12.0 MB</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. ELECTRICAL POWER SYSTEM (EPS) PANEL -->
+        <div id="subpanel-eps" class="subpanel hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div class="lg:col-span-6 space-y-4">
+            <div class="inline-block font-mono text-xs px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              SUBSYSTEM 02 // ELECTRICAL POWER SYSTEM (2.1 kg)
+            </div>
+            <h3 class="text-2xl font-bold text-white">Solar Array, Battery &amp; Power Distribution</h3>
+            <p class="text-slate-300 text-sm leading-relaxed">
+              The EPS (allocated mass: <span class="font-mono text-white">2.1 kg</span>) comprises deployable photovoltaic solar wings, a rechargeable secondary battery pack, and Power Conditioning and Distribution Unit (PCDU) electronics.
+            </p>
+            <ul class="space-y-2 text-sm text-slate-300 list-disc pl-5">
+              <li><strong class="text-white">Sunlight Operation (60 min):</strong> Solar arrays supply an average of <span class="font-mono text-cyan-300">33 W</span> at the power bus (<span class="font-mono text-white">33 Wh</span> over 1.0 h), simultaneously powering continuous daylight loads (<span class="font-mono text-white">18 W</span> mean = <span class="font-mono text-white">18 Wh</span>) and recharging the battery.</li>
+              <li><strong class="text-white">Eclipse Operation (35 min):</strong> When FenWatch enters Earth's shadow, solar generation drops to zero and the battery supplies <span class="font-mono text-white">12 W</span> mean bus power (<span class="font-mono text-white">7.0 Wh</span> delivered energy).</li>
+              <li><strong class="text-white">Battery &amp; Efficiency Constraints:</strong> Maximum usable nominal battery energy is bounded at <span class="font-mono text-white">80%</span> to preserve cycle life, with <span class="font-mono text-white">90%</span> discharge delivery efficiency and <span class="font-mono text-white">80%</span> round-trip recharge efficiency.</li>
+            </ul>
+          </div>
+
+          <!-- Embedded Quick EPS Power & Energy Calculator -->
+          <div class="lg:col-span-6 bg-slate-950/85 border border-cyan-500/25 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <span class="font-mono text-xs font-semibold text-cyan-300">INTERACTIVE EPS ORBITAL ENERGY BALANCE</span>
+              <button type="button" id="eps-quick-reset" class="font-mono text-[11px] text-slate-400 hover:text-cyan-300 underline">Reset Defaults</button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label for="eps-q-sun-p" class="block font-mono text-slate-400 mb-1">Sunlight Load (W)</label>
+                <input id="eps-q-sun-p" type="number" step="0.5" value="18" class="eng-input" />
+              </div>
+              <div>
+                <label for="eps-q-ecl-p" class="block font-mono text-slate-400 mb-1">Eclipse Load (W)</label>
+                <input id="eps-q-ecl-p" type="number" step="0.5" value="12" class="eng-input" />
+              </div>
+              <div>
+                <label for="eps-q-arr-p" class="block font-mono text-slate-400 mb-1">Array Output (W)</label>
+                <input id="eps-q-arr-p" type="number" step="0.5" value="33" class="eng-input" />
+              </div>
+            </div>
+            <div id="eps-quick-output" class="bg-slate-900/90 border border-slate-800 rounded-lg p-3.5 font-mono text-xs space-y-1.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. COMMUNICATION SYSTEM PANEL -->
+        <div id="subpanel-comms" class="subpanel hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div class="lg:col-span-6 space-y-4">
+            <div class="inline-block font-mono text-xs px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              SUBSYSTEM 03 // RF TELEMETRY &amp; SCIENCE DOWNLINK
+            </div>
+            <h3 class="text-2xl font-bold text-white">Transmitter, Antenna &amp; Ground Station Link</h3>
+            <p class="text-slate-300 text-sm leading-relaxed">
+              The communication subsystem (integrated within the <span class="font-mono text-white">2.7 kg</span> avionics, radio, pointing, and harness allocation) downlinks stored science imagery during ground station visibility passes at a usable science-data rate of <span class="font-mono text-cyan-300">0.8 Mbit/s</span>.
+            </p>
+            <ul class="space-y-2 text-sm text-slate-300 list-disc pl-5">
+              <li><strong class="text-white">Nominal Contact (6 minutes = 360 s):</strong> Transfers up to <span class="font-mono text-white">288 Mbit = 36.0 MB</span> of usable science data, providing a <span class="font-mono text-emerald-400">3.0×</span> margin over Configuration C's <span class="font-mono text-white">12 MB</span> batch.</li>
+              <li><strong class="text-white">Shortened Contact Scenario (3 minutes = 180 s):</strong> Transfers <span class="font-mono text-white">144 Mbit = 18.0 MB</span>. Including the mission's <span class="font-mono text-white">1.20×</span> capacity allowance (<span class="font-mono text-white">12 MB × 1.20 = 14.4 MB</span>), Configuration C still clears the shortened pass with <span class="font-mono text-emerald-400">3.6 MB</span> to spare.</li>
+            </ul>
+          </div>
+
+          <!-- Embedded Quick Data-Capacity Calculator -->
+          <div class="lg:col-span-6 bg-slate-950/85 border border-cyan-500/25 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <span class="font-mono text-xs font-semibold text-cyan-300">INTERACTIVE DOWNLINK CAPACITY CHECK</span>
+              <button type="button" id="comms-quick-reset" class="font-mono text-[11px] text-slate-400 hover:text-cyan-300 underline">Reset 3-Min Scenario</button>
+            </div>
+            <div class="grid grid-cols-3 gap-3 text-xs">
+              <div>
+                <label for="comms-q-rate" class="block font-mono text-slate-400 mb-1">Rate (Mbit/s)</label>
+                <input id="comms-q-rate" type="number" step="0.1" value="0.8" class="eng-input" />
+              </div>
+              <div>
+                <label for="comms-q-dur" class="block font-mono text-slate-400 mb-1">Contact (min)</label>
+                <input id="comms-q-dur" type="number" step="0.5" value="3" class="eng-input" />
+              </div>
+              <div>
+                <label for="comms-q-batch" class="block font-mono text-slate-400 mb-1">Batch (MB)</label>
+                <input id="comms-q-batch" type="number" step="1" value="12" class="eng-input" />
+              </div>
+            </div>
+            <div id="comms-quick-output" class="bg-slate-900/90 border border-slate-800 rounded-lg p-3.5 font-mono text-xs space-y-1.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. STRUCTURE & MECHANISMS PANEL -->
+        <div id="subpanel-structure" class="subpanel hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="inline-block font-mono text-xs px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              SUBSYSTEM 04 // PRIMARY STRUCTURE &amp; MECHANISMS (1.6 kg)
+            </div>
+            <h3 class="text-2xl font-bold text-white">Spacecraft Chassis, Optical Bench &amp; Deployment Hinges</h3>
+            <p class="text-slate-300 text-sm leading-relaxed">
+              Allocated <span class="font-mono text-white">1.6 kg</span> in the FenWatch mass budget, the Structure and Mechanisms subsystem provides the primary load-bearing frame that survives launch mechanical loads and maintains dimensional stability in orbit.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5">
+                <div class="font-mono text-xs text-cyan-300 font-semibold">Primary Chassis</div>
+                <p class="text-xs text-slate-400 mt-1">Internal structural ribs, shear panels, and launch-vehicle interface ring supporting the 9.0 kg spacecraft.</p>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5">
+                <div class="font-mono text-xs text-cyan-300 font-semibold">Optical Camera Support</div>
+                <p class="text-xs text-slate-400 mt-1">Rigid nadir optical bench mechanically isolating the 2.4 kg camera so alignment stays within the 0.0001 rad pointing budget.</p>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5">
+                <div class="font-mono text-xs text-cyan-300 font-semibold">Solar Array Mechanisms</div>
+                <p class="text-xs text-slate-400 mt-1">Hold-down release mechanisms and spring-driven deployment hinges positioning the solar wings post-separation.</p>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-xl p-5 font-mono text-xs space-y-2.5">
+            <div class="text-cyan-300 font-semibold border-b border-slate-800 pb-2">STRUCTURAL MASS &amp; INTERFACE SUMMARY</div>
+            <div class="flex justify-between"><span class="text-slate-400">Structure &amp; Mechanisms Mass:</span><span class="text-white">1.6 kg</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Structural Mass Fraction:</span><span class="text-white">17.8% of 9.0 kg</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Supported Payload Mass:</span><span class="text-white">2.4 kg optical camera</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Supported Internal Decks:</span><span class="text-white">2.1 kg EPS + 2.7 kg Avionics</span></div>
+            <p class="text-slate-400 pt-2 border-t border-slate-800 leading-relaxed">
+              Note: Specific alloy grades, structural wall thicknesses, and finite-element eigenfrequencies are not specified in the baseline assignment and are therefore not assumed as verified values.
+            </p>
+          </div>
+        </div>
+
+        <!-- 5. AVIONICS & ADCS PANEL -->
+        <div id="subpanel-avionics" class="subpanel hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="inline-block font-mono text-xs px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              SUBSYSTEM 05 // AVIONICS &amp; ATTITUDE DETERMINATION AND CONTROL
+            </div>
+            <h3 class="text-2xl font-bold text-white">Onboard Computer, Attitude Sensors &amp; Pointing Control</h3>
+            <p class="text-slate-300 text-sm leading-relaxed">
+              Grouped with radio and wiring in a combined <span class="font-mono text-white">2.7 kg</span> budget allocation, Avionics and Attitude Determination &amp; Control (ADCS) govern spacecraft command execution, image batch compression, and nadir camera pointing.
+            </p>
+            <ul class="space-y-2 text-sm text-slate-300 list-disc pl-5">
+              <li><strong class="text-white">Onboard Computer (OBC) &amp; Storage:</strong> Schedules flood-zone image capture, executes <span class="font-mono text-white">2:1</span> lossless compression (<span class="font-mono text-white">24 MB → 12 MB</span>), and buffers science packets until ground station acquisition.</li>
+              <li><strong class="text-white">Attitude Determination:</strong> Optical/inertial attitude sensors measure spacecraft orientation relative to Earth nadir and orbital velocity vectors.</li>
+              <li><strong class="text-white">Pointing Actuation &amp; Accuracy:</strong> Momentum actuators slew and stabilize the bus to point the camera nadir. From <span class="font-mono text-white">h = 500,000 m</span> altitude, an angular error of <span class="font-mono text-cyan-300">0.0001 rad</span> produces a ground displacement of <span class="font-mono text-white">Δx ≈ 50 m</span> (2.5 pixels at 20 m GSD).</li>
+            </ul>
+          </div>
+          <div class="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-xl p-5 font-mono text-xs space-y-2.5">
+            <div class="text-cyan-300 font-semibold border-b border-slate-800 pb-2">AVIONICS &amp; POINTING PARAMETERS</div>
+            <div class="flex justify-between"><span class="text-slate-400">Combined Allocation:</span><span class="text-white">2.7 kg (with Radio/Harness)</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Onboard Compression:</span><span class="text-white">2:1 lossless (1.60:1 min)</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Reference Orbit Height:</span><span class="text-white">500,000 m (500 km)</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Reference Angular Error:</span><span class="text-white">0.0001 rad (0.1 mrad)</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Resulting Ground Shift:</span><span class="text-cyan-300 font-semibold">50 m (h × θ)</span></div>
+          </div>
+        </div>
+
+        <!-- 6. THERMAL CONTROL PANEL -->
+        <div id="subpanel-thermal" class="subpanel hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="inline-block font-mono text-xs px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              SUBSYSTEM 06 // THERMAL CONTROL SYSTEM (TCS)
+            </div>
+            <h3 class="text-2xl font-bold text-white">Conduction Straps, MLI Blankets, Heaters &amp; Space Radiator</h3>
+            <p class="text-slate-300 text-sm leading-relaxed">
+              In Low Earth Orbit, FenWatch alternates every 95 minutes between <span class="font-mono text-white">60 minutes</span> of direct solar illumination and <span class="font-mono text-white">35 minutes</span> in Earth's cold umbra shadow. Because convection does not exist in orbital vacuum, thermal equilibrium relies strictly on conduction and radiation:
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5">
+                <div class="font-mono text-cyan-300 font-semibold">1. Conductive Thermal Straps</div>
+                <p class="text-slate-400 mt-1">High-conductivity metallic straps transfer internal waste heat from the 25 W camera electronics, OBC, and RF transmitter to the external radiator panel.</p>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5">
+                <div class="font-mono text-cyan-300 font-semibold">2. Infrared Space Radiator</div>
+                <p class="text-slate-400 mt-1">A high-emissivity, low-solar-absorptance surface rejects conducted internal waste heat via infrared radiation (<span class="font-mono">Q̇ = ε σ A T⁴</span>) into deep space.</p>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5">
+                <div class="font-mono text-cyan-300 font-semibold">3. Multilayer Insulation (MLI)</div>
+                <p class="text-slate-400 mt-1">Reflective aluminized/Kapton foil blankets wrap non-radiator exterior faces to suppress radiative heat gain in sunlight and heat loss during the 35-minute eclipse.</p>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5">
+                <div class="font-mono text-cyan-300 font-semibold">4. Survival &amp; Trim Heaters</div>
+                <p class="text-slate-400 mt-1">Thermostatically controlled resistive heaters prevent the battery pack and optical bench from dropping below minimum operating limits during eclipse.</p>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-5 bg-amber-950/20 border border-amber-500/30 rounded-xl p-5 font-mono text-xs space-y-3">
+            <div class="text-amber-300 font-semibold border-b border-amber-500/25 pb-2">SCIENTIFIC TRANSPARENCY NOTE</div>
+            <p class="text-slate-300 leading-relaxed">
+              To maintain strict engineering integrity, specific radiator surface areas (m²) and component operating temperatures (K / °C) are <strong class="text-white">not invented</strong> here.
+            </p>
+            <p class="text-slate-400 leading-relaxed">
+              Sizing a radiator via <span class="text-cyan-300">A = Q̇_reject / (ε · σ · T⁴)</span> requires verified component thermal dissipation efficiencies, surface infrared emissivity (<span class="text-white">ε</span>), solar absorptivity (<span class="text-white">α</span>), and orbital beta-angle view factors—none of which were defined in the source assignment.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION D: MISSION AND ORBIT (INTERACTIVE ORBITAL SIMULATOR)
+         ====================================================================== -->
+    <section id="orbit" class="space-y-6">
+      <div>
+        <div class="font-mono text-xs text-cyan-400 uppercase tracking-wider">Section D // Astrodynamics &amp; Orbital Operations</div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Mission Orbit, Eclipse Cycle &amp; Ground Contact</h2>
+        <p class="text-slate-400 text-sm mt-1 max-w-3xl">
+          Interactive visualization of FenWatch's 95-minute Low Earth Orbit (60 min sunlit arc, 35 min Earth shadow) at 500,000 m (500 km) reference altitude, illustrating target imaging and ground-station downlink passes.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Orbital Canvas & Controls (7 Cols) -->
+        <div class="lg:col-span-7 eng-panel p-4 sm:p-5 space-y-4">
+          <div class="w-full h-[360px] sm:h-[420px] rounded-lg overflow-hidden border border-slate-800 bg-[#040810] relative">
+            <canvas id="orbit-canvas"></canvas>
+            <div class="absolute top-3 left-3 font-mono text-[11px] bg-slate-950/80 border border-slate-800 px-2.5 py-1.5 rounded text-slate-300">
+              <div>PERIOD: <span class="text-white font-semibold">95.0 min</span> (60 min Sun / 35 min Umbra)</div>
+              <div>ALTITUDE: <span class="text-cyan-300 font-semibold">500,000 m</span> (500 km LEO)</div>
+            </div>
+          </div>
+
+          <!-- Playback & Orbital Time Scrubber -->
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <button id="btn-orbit-play" type="button" class="px-3.5 py-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-mono text-xs transition">
+              Pause Orbit
+            </button>
+            <div class="flex items-center gap-3 flex-1 min-w-[200px]">
+              <label for="orbit-time-slider" class="font-mono text-xs text-slate-400 whitespace-nowrap">Orbit Time:</label>
+              <input id="orbit-time-slider" type="range" min="0" max="95" step="0.5" value="15" class="eng-slider w-full" />
+              <span id="orbit-time-label" class="font-mono text-xs text-white w-16 text-right">15.0 min</span>
+            </div>
+          </div>
+
+          <!-- Live Orbital Telemetry Strip -->
+          <div class="grid grid-cols-3 gap-3 font-mono text-xs">
+            <div class="bg-slate-950/85 border border-slate-800 rounded-lg p-3">
+              <div class="text-slate-400 text-[11px]">Illumination State</div>
+              <div id="orbit-state-illum" class="font-bold text-amber-300 mt-0.5">SUNLIGHT (33 W Array)</div>
+            </div>
+            <div class="bg-slate-950/85 border border-slate-800 rounded-lg p-3">
+              <div class="text-slate-400 text-[11px]">Mean Bus Demand</div>
+              <div id="orbit-state-power" class="font-bold text-white mt-0.5">18 W (Charging)</div>
+            </div>
+            <div class="bg-slate-950/85 border border-slate-800 rounded-lg p-3">
+              <div class="text-slate-400 text-[11px]">Mission Activity</div>
+              <div id="orbit-state-activity" class="font-bold text-cyan-300 mt-0.5">Nominal Cruise</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Orbital Physics & Sequence Explanation (5 Cols) -->
+        <div class="lg:col-span-5 eng-panel p-5 sm:p-6 space-y-4">
+          <h3 class="text-lg font-bold text-white border-b border-slate-800 pb-3">Orbital Mechanics &amp; Mission Sequence</h3>
+
+          <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+            <div>
+              <h4 class="font-mono text-xs uppercase tracking-wider text-cyan-300">Orbital Motion vs. Aerodynamics</h4>
+              <p class="mt-1">
+                FenWatch remains in orbit because its tangential orbital velocity balances Earth's gravitational acceleration (<span class="font-mono text-white">v²/r = GM/r²</span>), maintaining continuous free-fall around Earth. Unlike an aircraft, a satellite generates <strong class="text-white">zero aerodynamic lift</strong>; aircraft lift equations do not apply. However, at <span class="font-mono text-white">500 km</span> LEO altitude, sparse residual upper-atmosphere gas molecules exert tiny aerodynamic drag, gradually reducing orbital altitude over long mission durations.
+              </p>
+            </div>
+
+            <div>
+              <h4 class="font-mono text-xs uppercase tracking-wider text-cyan-300">Sunlight &amp; Eclipse Power Cycle (95 min)</h4>
+              <p class="mt-1">
+                Confirmed by the mission design exercise, each <span class="font-mono text-white">95-minute</span> orbit consists of <span class="font-mono text-white">60 minutes</span> in sunlight (<span class="font-mono text-white">18 W</span> mean load, <span class="font-mono text-white">33 W</span> bus solar supply) followed by <span class="font-mono text-white">35 minutes</span> in Earth's shadow (<span class="font-mono text-white">12 W</span> mean load supplied exclusively by battery).
+              </p>
+            </div>
+
+            <div>
+              <h4 class="font-mono text-xs uppercase tracking-wider text-cyan-300">Observation &amp; Radio-Contact Sequence</h4>
+              <p class="mt-1">
+                During sunlit or illuminated target passes over flood-prone watersheds, the camera captures up to 12 frames (<span class="font-mono text-white">24 MB</span> raw → <span class="font-mono text-white">12 MB</span> compressed). When FenWatch enters a ground station's visibility cone (<span class="font-mono text-white">6 min</span> nominal or <span class="font-mono text-white">3 min</span> shortened contact), the RF transmitter downlinks the batch at <span class="font-mono text-white">0.8 Mbit/s</span>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION E: INTERACTIVE ENGINEERING CALCULATIONS
+         ====================================================================== -->
+    <section id="calculations" class="space-y-6">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <div class="font-mono text-xs text-cyan-400 uppercase tracking-wider">Section E // Quantitative Systems Engineering</div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Interactive Engineering Calculators</h2>
+          <p class="text-slate-400 text-sm mt-1 max-w-3xl">
+            Modify any input parameter below to recompute FenWatch's energy balance, battery sizing, downlink capacity, pointing displacement, and mass margins in real time using strict SI units.
+          </p>
+        </div>
+        <button id="btn-reset-all-calcs" type="button" class="self-start md:self-auto px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 font-mono text-xs transition">
+          Reset All Calculators to Assignment Baseline
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- 1. POWER, ENERGY & ARRAY RECHARGE CALCULATOR -->
+        <div class="eng-panel p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <span class="font-mono text-[11px] text-cyan-400">CALC 01 // ELECTRICAL POWER &amp; RECHARGE</span>
+              <h3 class="text-lg font-bold text-white">Orbital Energy &amp; Solar Array Balance</h3>
+            </div>
+            <span class="font-mono text-xs bg-slate-900 px-2.5 py-1 rounded border border-slate-700 text-cyan-300">E = P × t</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label for="calc-sun-min" class="block font-mono text-slate-400 mb-1">Sunlight (min)</label>
+              <input id="calc-sun-min" type="number" step="1" value="60" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-sun-w" class="block font-mono text-slate-400 mb-1">Sunlight Load (W)</label>
+              <input id="calc-sun-w" type="number" step="0.5" value="18" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-arr-w" class="block font-mono text-slate-400 mb-1">Array Bus Output (W)</label>
+              <input id="calc-arr-w" type="number" step="0.5" value="33" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-ecl-min" class="block font-mono text-slate-400 mb-1">Eclipse (min)</label>
+              <input id="calc-ecl-min" type="number" step="1" value="35" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-ecl-w" class="block font-mono text-slate-400 mb-1">Eclipse Load (W)</label>
+              <input id="calc-ecl-w" type="number" step="0.5" value="12" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-rt-eff" class="block font-mono text-slate-400 mb-1">Round-Trip Eff (%)</label>
+              <input id="calc-rt-eff" type="number" step="1" min="1" max="100" value="80" class="eng-input" />
+            </div>
+          </div>
+
+          <div id="res-power-energy" class="bg-slate-950/90 border border-slate-800 rounded-lg p-4 font-mono text-xs space-y-2">
+            <!-- Live output populated by JS -->
+          </div>
+        </div>
+
+        <!-- 2. BATTERY SIZING CALCULATOR -->
+        <div class="eng-panel p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <span class="font-mono text-[11px] text-cyan-400">CALC 02 // ENERGY STORAGE</span>
+              <h3 class="text-lg font-bold text-white">Battery Capacity Sizing</h3>
+            </div>
+            <span class="font-mono text-xs bg-slate-900 px-2.5 py-1 rounded border border-slate-700 text-cyan-300">C_nom = E_ecl / (DoD · η)</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label for="calc-bat-ecl-wh" class="block font-mono text-slate-400 mb-1">Eclipse Demand (Wh)</label>
+              <input id="calc-bat-ecl-wh" type="number" step="0.1" value="7.0" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-bat-usable" class="block font-mono text-slate-400 mb-1">Max Usable Energy (%)</label>
+              <input id="calc-bat-usable" type="number" step="1" min="1" max="100" value="80" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-bat-eff" class="block font-mono text-slate-400 mb-1">Delivery Efficiency (%)</label>
+              <input id="calc-bat-eff" type="number" step="1" min="1" max="100" value="90" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-bat-margin" class="block font-mono text-slate-400 mb-1">Engineering Margin (%)</label>
+              <input id="calc-bat-margin" type="number" step="1" min="0" max="100" value="15" class="eng-input" />
+            </div>
+          </div>
+
+          <div id="res-battery-sizing" class="bg-slate-950/90 border border-slate-800 rounded-lg p-4 font-mono text-xs space-y-2">
+            <!-- Live output populated by JS -->
+          </div>
+        </div>
+
+        <!-- 3. IMAGE BATCH & RADIO CAPACITY CALCULATOR -->
+        <div class="eng-panel p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <span class="font-mono text-[11px] text-cyan-400">CALC 03 // PAYLOAD DATA &amp; RF LINK</span>
+              <h3 class="text-lg font-bold text-white">Science Batch &amp; Radio Capacity</h3>
+            </div>
+            <span class="font-mono text-xs bg-slate-900 px-2.5 py-1 rounded border border-slate-700 text-cyan-300">Cap = Rate × t</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label for="calc-img-count" class="block font-mono text-slate-400 mb-1">Images / Batch</label>
+              <input id="calc-img-count" type="number" step="1" min="1" value="12" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-img-comp" class="block font-mono text-slate-400 mb-1">Compression (X:1)</label>
+              <input id="calc-img-comp" type="number" step="0.1" min="1" value="2.0" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-rf-rate" class="block font-mono text-slate-400 mb-1">Data Rate (Mbit/s)</label>
+              <input id="calc-rf-rate" type="number" step="0.1" min="0.1" value="0.8" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-rf-dur" class="block font-mono text-slate-400 mb-1">Contact Time (min)</label>
+              <input id="calc-rf-dur" type="number" step="0.5" min="0.5" value="3" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-rf-mult" class="block font-mono text-slate-400 mb-1">Capacity Factor (×)</label>
+              <input id="calc-rf-mult" type="number" step="0.05" min="1" value="1.20" class="eng-input" />
+            </div>
+            <div class="flex items-end">
+              <button type="button" id="btn-toggle-pass-preset" class="w-full py-2 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-mono text-[11px] text-cyan-300 transition">
+                Switch to 6 min Pass
+              </button>
+            </div>
+          </div>
+
+          <div id="res-radio-capacity" class="bg-slate-950/90 border border-slate-800 rounded-lg p-4 font-mono text-xs space-y-2">
+            <!-- Live output populated by JS -->
+          </div>
+        </div>
+
+        <!-- 4. POINTING ACCURACY CALCULATOR -->
+        <div class="eng-panel p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <span class="font-mono text-[11px] text-cyan-400">CALC 04 // ADCS GEOLOCATION</span>
+              <h3 class="text-lg font-bold text-white">Pointing Accuracy &amp; Ground Shift</h3>
+            </div>
+            <span class="font-mono text-xs bg-slate-900 px-2.5 py-1 rounded border border-slate-700 text-cyan-300">Δx ≈ h · θ</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label for="calc-orb-h" class="block font-mono text-slate-400 mb-1">Orbital Height h (m)</label>
+              <input id="calc-orb-h" type="number" step="1000" min="100000" value="500000" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-ang-err" class="block font-mono text-slate-400 mb-1">Angular Error θ (rad)</label>
+              <input id="calc-ang-err" type="number" step="0.00001" min="0" value="0.0001" class="eng-input" />
+            </div>
+            <div>
+              <label for="calc-gsd-m" class="block font-mono text-slate-400 mb-1">Camera GSD (m)</label>
+              <input id="calc-gsd-m" type="number" step="1" min="1" value="20" class="eng-input" />
+            </div>
+          </div>
+
+          <div id="res-pointing" class="bg-slate-950/90 border border-slate-800 rounded-lg p-4 font-mono text-xs space-y-2">
+            <!-- Live output populated by JS -->
+          </div>
+        </div>
+
+        <!-- 5. MASS BUDGET & MARGIN CALCULATOR (Full Width) -->
+        <div class="lg:col-span-2 eng-panel p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <span class="font-mono text-[11px] text-cyan-400">CALC 05 // SYSTEM MASS ALLOCATION &amp; MARGIN AUDIT</span>
+              <h3 class="text-lg font-bold text-white">Spacecraft Mass Budget (Transparent Reconciliation)</h3>
+            </div>
+            <span class="font-mono text-xs bg-slate-900 px-2.5 py-1 rounded border border-slate-700 text-cyan-300">Max Limit: 10.0 kg | Min Unallocated: 1.0 kg</span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label for="mass-cam" class="block font-mono text-slate-400 mb-1">Camera (Payload) [kg]</label>
+                <input id="mass-cam" type="number" step="0.1" min="0" value="2.4" class="eng-input" />
+              </div>
+              <div>
+                <label for="mass-eps" class="block font-mono text-slate-400 mb-1">Power System (EPS) [kg]</label>
+                <input id="mass-eps" type="number" step="0.1" min="0" value="2.1" class="eng-input" />
+              </div>
+              <div>
+                <label for="mass-str" class="block font-mono text-slate-400 mb-1">Structure &amp; Mechanisms [kg]</label>
+                <input id="mass-str" type="number" step="0.1" min="0" value="1.6" class="eng-input" />
+              </div>
+              <div>
+                <label for="mass-avi" class="block font-mono text-slate-400 mb-1">Avionics, Radio, Pointing &amp; Wiring [kg]</label>
+                <input id="mass-avi" type="number" step="0.1" min="0" value="2.7" class="eng-input" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="mass-delta" class="block font-mono text-amber-300 mb-1">
+                  Config C Reconciliation Delta [kg] (Accounts for 8.8 kg sum vs. 9.0 kg stated Config C total)
+                </label>
+                <input id="mass-delta" type="number" step="0.05" min="0" value="0.2" class="eng-input" />
+              </div>
+            </div>
+
+            <div id="res-mass-budget" class="lg:col-span-5 bg-slate-950/90 border border-slate-800 rounded-lg p-4 font-mono text-xs space-y-2">
+              <!-- Live output populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. THERMAL CONTROL HEAT TRANSFER REFERENCE (Full Width) -->
+        <div class="lg:col-span-2 eng-panel p-5 sm:p-6">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-2 max-w-4xl">
+              <div class="font-mono text-[11px] text-cyan-400">CALC 06 // THERMAL EQUILIBRIUM GOVERNING EQUATIONS</div>
+              <h3 class="text-lg font-bold text-white">Conductive Transport &amp; Radiative Heat Rejection</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">
+                Internal electronics heat travels through metallic thermal straps via Fourier conduction (<span class="font-mono text-cyan-300">Q̇_cond = k · A_c · ΔT / L</span>) to the exterior radiator, which rejects heat into deep space via Stefan-Boltzmann infrared radiation (<span class="font-mono text-cyan-300">Q̇_rad = ε · σ · A_rad · T⁴</span>, where <span class="font-mono text-white">σ = 5.67 × 10⁻⁸ W·m⁻²·K⁻⁴</span>).
+              </p>
+            </div>
+            <div class="bg-slate-950/90 border border-amber-500/30 rounded-lg p-3.5 font-mono text-xs text-slate-300 md:max-w-sm shrink-0">
+              <span class="text-amber-300 font-semibold block mb-1">No Unverified Radiator Sizing:</span>
+              Radiator area (<span class="text-white">A_rad</span>) and node temperatures (<span class="text-white">T</span>) are intentionally omitted from numeric calculation because component waste-heat fraction, emissivity (<span class="text-white">ε</span>), and allowable temperature limits were not provided in the mission specification.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION F: MISSION DATA WORKFLOW (ANIMATED PIPELINE)
+         ====================================================================== -->
+    <section id="workflow" class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <div class="font-mono text-xs text-cyan-400 uppercase tracking-wider">Section F // End-to-End Science Data Pipeline</div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Mission Data Workflow &amp; Delivery Latency</h2>
+          <p class="text-slate-400 text-sm mt-1 max-w-3xl">
+            Animated end-to-end operational sequence from flood-zone observation to actionable flood maps delivered to end users within the 180-minute mission deadline.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-wf-step" type="button" class="px-3.5 py-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-mono text-xs transition">
+            Advance Stage &rarr;
+          </button>
+          <button id="btn-wf-auto" type="button" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-mono text-xs transition">
+            Auto-Cycle: ON
+          </button>
+        </div>
+      </div>
+
+      <div class="eng-panel p-5 sm:p-6 space-y-6">
+        <!-- Animated SVG Flow Connector Bar (Desktop) -->
+        <div class="hidden lg:block px-8 pt-2">
+          <svg class="w-full h-6" viewBox="0 0 1000 24" preserveAspectRatio="none">
+            <line x1="20" y1="12" x2="980" y2="12" stroke="#1e293b" stroke-width="3" />
+            <line x1="20" y1="12" x2="980" y2="12" stroke="#00d4ff" stroke-width="3" class="animated-link" />
+          </svg>
+        </div>
+
+        <!-- 6 Workflow Stage Cards -->
+        <div id="workflow-stages" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <button type="button" data-wf="0" class="wf-card text-left p-4 rounded-xl border border-cyan-400 bg-cyan-500/15 transition">
+            <div class="flex items-center justify-between font-mono text-[11px] text-cyan-300">
+              <span>STAGE 01</span>
+              <span>t = 0 min</span>
+            </div>
+            <div class="font-bold text-sm text-white mt-1.5">1. Flood Area Overflight</div>
+            <p class="text-xs text-slate-300 mt-1">ADCS points camera nadir over target river basin at 500 km LEO.</p>
+          </button>
+
+          <button type="button" data-wf="1" class="wf-card text-left p-4 rounded-xl border border-slate-800 bg-slate-950/75 hover:border-cyan-500/40 transition">
+            <div class="flex items-center justify-between font-mono text-[11px] text-slate-400">
+              <span>STAGE 02</span>
+              <span>25 W Load</span>
+            </div>
+            <div class="font-bold text-sm text-white mt-1.5">2. Image Capture</div>
+            <p class="text-xs text-slate-400 mt-1">12 frames × 1000×1000 px × 2 bands × 8-bit = 24.0 MB raw data.</p>
+          </button>
+
+          <button type="button" data-wf="2" class="wf-card text-left p-4 rounded-xl border border-slate-800 bg-slate-950/75 hover:border-cyan-500/40 transition">
+            <div class="flex items-center justify-between font-mono text-[11px] text-slate-400">
+              <span>STAGE 03</span>
+              <span>2:1 Ratio</span>
+            </div>
+            <div class="font-bold text-sm text-white mt-1.5">3. Onboard Processing</div>
+            <p class="text-xs text-slate-400 mt-1">OBC applies lossless 2:1 compression (24 MB → 12 MB) and buffers batch.</p>
+          </button>
+
+          <button type="button" data-wf="3" class="wf-card text-left p-4 rounded-xl border border-slate-800 bg-slate-950/75 hover:border-cyan-500/40 transition">
+            <div class="flex items-center justify-between font-mono text-[11px] text-slate-400">
+              <span>STAGE 04</span>
+              <span>0.8 Mbit/s</span>
+            </div>
+            <div class="font-bold text-sm text-white mt-1.5">4. RF Downlink</div>
+            <p class="text-xs text-slate-400 mt-1">12 MB (96 Mbit) transmitted in 120 s within 3 min (18 MB) or 6 min (36 MB) pass.</p>
+          </button>
+
+          <button type="button" data-wf="4" class="wf-card text-left p-4 rounded-xl border border-slate-800 bg-slate-950/75 hover:border-cyan-500/40 transition">
+            <div class="flex items-center justify-between font-mono text-[11px] text-slate-400">
+              <span>STAGE 05</span>
+              <span>20 m GSD</span>
+            </div>
+            <div class="font-bold text-sm text-white mt-1.5">5. Ground Mapping</div>
+            <p class="text-xs text-slate-400 mt-1">Decompression, georeferencing, and dual-band water boundary extraction.</p>
+          </button>
+
+          <button type="button" data-wf="5" class="wf-card text-left p-4 rounded-xl border border-slate-800 bg-slate-950/75 hover:border-cyan-500/40 transition">
+            <div class="flex items-center justify-between font-mono text-[11px] text-emerald-400">
+              <span>STAGE 06</span>
+              <span>≤ 180 min</span>
+            </div>
+            <div class="font-bold text-sm text-white mt-1.5">6. User Delivery</div>
+            <p class="text-xs text-slate-400 mt-1">Georeferenced flood extent maps delivered to emergency agencies within 180 min.</p>
+          </button>
+        </div>
+
+        <!-- Detailed Stage Telemetry Readout -->
+        <div id="wf-detail-box" class="bg-slate-950/90 border border-cyan-500/25 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div id="wf-detail-title" class="font-mono text-sm font-bold text-cyan-300">
+              STAGE 01: Flood-Affected Area Observation
+            </div>
+            <p id="wf-detail-text" class="text-sm text-slate-300">
+              FenWatch passes over the flood-monitoring zone at 500,000 m altitude. Attitude control aligns the optical axis nadir so the 20 m GSD swath covers the target inundation region.
+            </p>
+          </div>
+          <div class="font-mono text-xs bg-slate-900 border border-slate-800 rounded-lg px-4 py-3 shrink-0">
+            <div class="text-slate-400">Data State: <span id="wf-detail-data" class="text-white font-semibold">Optical Scene Acquisition</span></div>
+            <div class="text-slate-400 mt-1">Deadline Budget: <span class="text-emerald-400 font-semibold">180.0 min max total</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION G: ENGINEERING DESIGN REVIEW (CONFIGURATION C COMPLIANCE)
+         ====================================================================== -->
+    <section id="design-review" class="space-y-6">
+      <div>
+        <div class="font-mono text-xs text-cyan-400 uppercase tracking-wider">Section G // Requirements Verification &amp; Trade-Off Rationale</div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Engineering Design Review — Configuration C</h2>
+        <p class="text-slate-400 text-sm mt-1 max-w-3xl">
+          Formal compliance verification of Selected Configuration C against all mission constraints, including the stressed 3-minute shortened radio-contact scenario.
+        </p>
+      </div>
+
+      <div class="eng-panel overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-900/95 border-b border-slate-800 font-mono text-xs uppercase text-slate-400">
+                <th class="py-3.5 px-4">Mission Requirement</th>
+                <th class="py-3.5 px-4">Constraint Limit</th>
+                <th class="py-3.5 px-4">Configuration C Value</th>
+                <th class="py-3.5 px-4">Verification Margin</th>
+                <th class="py-3.5 px-4">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80 font-mono text-xs">
+              <tr class="hover:bg-slate-900/40">
+                <td class="py-3.5 px-4 font-sans font-medium text-white">Maximum Spacecraft Mass</td>
+                <td class="py-3.5 px-4 text-slate-300">≤ 10.0 kg</td>
+                <td class="py-3.5 px-4 text-cyan-300 font-semibold">9.0 kg</td>
+                <td class="py-3.5 px-4 text-slate-300">+1.0 kg below ceiling</td>
+                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PASS</span></td>
+              </tr>
+              <tr class="hover:bg-slate-900/40">
+                <td class="py-3.5 px-4 font-sans font-medium text-white">Minimum Unallocated Mass</td>
+                <td class="py-3.5 px-4 text-slate-300">≥ 1.0 kg</td>
+                <td class="py-3.5 px-4 text-cyan-300 font-semibold">1.0 kg (10.0 − 9.0 kg)</td>
+                <td class="py-3.5 px-4 text-slate-300">Meets exact 1.0 kg floor</td>
+                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PASS</span></td>
+              </tr>
+              <tr class="hover:bg-slate-900/40">
+                <td class="py-3.5 px-4 font-sans font-medium text-white">Instantaneous Power Ceiling</td>
+                <td class="py-3.5 px-4 text-slate-300">≤ 30 W</td>
+                <td class="py-3.5 px-4 text-cyan-300 font-semibold">25 W (Imaging load)</td>
+                <td class="py-3.5 px-4 text-slate-300">+5 W power headroom</td>
+                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PASS</span></td>
+              </tr>
+              <tr class="hover:bg-slate-900/40">
+                <td class="py-3.5 px-4 font-sans font-medium text-white">Ground Sampling Distance</td>
+                <td class="py-3.5 px-4 text-slate-300">≤ 20 m (20 m or finer)</td>
+                <td class="py-3.5 px-4 text-cyan-300 font-semibold">20 m (Standard camera)</td>
+                <td class="py-3.5 px-4 text-slate-300">Meets 20 m resolution</td>
+                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PASS</span></td>
+              </tr>
+              <tr class="hover:bg-slate-900/40">
+                <td class="py-3.5 px-4 font-sans font-medium text-white">Radio Capacity (Nominal 6 min)</td>
+                <td class="py-3.5 px-4 text-slate-300">≥ 1.20× batch (14.4 MB)</td>
+                <td class="py-3.5 px-4 text-cyan-300 font-semibold">36.0 MB usable capacity</td>
+                <td class="py-3.5 px-4 text-slate-300">3.00× batch (+21.6 MB)</td>
+                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PASS</span></td>
+              </tr>
+              <tr class="hover:bg-slate-900/40">
+                <td class="py-3.5 px-4 font-sans font-medium text-white">Radio Capacity (Shortened 3 min)</td>
+                <td class="py-3.5 px-4 text-slate-300">≥ 1.20× batch (14.4 MB)</td>
+                <td class="py-3.5 px-4 text-cyan-300 font-semibold">18.0 MB usable capacity</td>
+                <td class="py-3.5 px-4 text-slate-300">1.50× batch (+3.6 MB)</td>
+                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PASS</span></td>
+              </tr>
+              <tr class="hover:bg-slate-900/40">
+                <td class="py-3.5 px-4 font-sans font-medium text-white">User Delivery Deadline</td>
+                <td class="py-3.5 px-4 text-slate-300">≤ 180 minutes</td>
+                <td class="py-3.5 px-4 text-cyan-300 font-semibold">95 min orbit + 2–6 min pass</td>
+                <td class="py-3.5 px-4 text-slate-300">Fits within single-orbit cycle</td>
+                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PASS</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Selection Rationale Box -->
+        <div class="p-5 sm:p-6 bg-slate-950/70 border-t border-slate-800 space-y-2">
+          <h3 class="font-mono text-xs uppercase tracking-wider text-cyan-300 font-semibold">Engineering Rationale for Selecting Configuration C</h3>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            Configuration C was selected because it satisfies every system constraint simultaneously without violating mass, power, or downlink margins. Using the standard <span class="font-mono text-white">20 m</span> GSD camera keeps peak imaging power at <span class="font-mono text-white">25 W</span> (5 W below the <span class="font-mono text-white">30 W</span> ceiling) and holds total spacecraft mass at <span class="font-mono text-white">9.0 kg</span>—preserving the mandatory <span class="font-mono text-white">1.0 kg</span> unallocated mass reserve. Crucially, its <span class="font-mono text-white">12 MB</span> compressed data batch (at <span class="font-mono text-white">2:1</span> lossless compression, requiring only <span class="font-mono text-white">1.60:1</span> minimum) requires <span class="font-mono text-white">14.4 MB</span> with the <span class="font-mono text-white">20%</span> capacity buffer, allowing full batch transmission even during a degraded <span class="font-mono text-white">3-minute</span> ground station contact (<span class="font-mono text-white">18.0 MB</span> capacity).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION H: REFERENCES AND ASSUMPTIONS
+         ====================================================================== -->
+    <section id="assumptions" class="space-y-6 pb-8">
+      <div>
+        <div class="font-mono text-xs text-cyan-400 uppercase tracking-wider">Section H // Traceability, Methodology &amp; Disclaimers</div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">References, Supplied Data &amp; Engineering Assumptions</h2>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Supplied vs Calculated Values -->
+        <div class="eng-panel p-5 sm:p-6 space-y-4">
+          <h3 class="text-lg font-bold text-white border-b border-slate-800 pb-3">Supplied Assignment Values vs. Derived Values</h3>
+          <div class="space-y-4 text-xs font-mono">
+            <div>
+              <div class="text-cyan-300 font-semibold uppercase mb-1.5">1. Directly Supplied by Assignment Specification</div>
+              <ul class="space-y-1 text-slate-300 list-disc pl-4">
+                <li>Limits: 10.0 kg max mass, ≥ 1.0 kg unallocated mass, ≤ 30 W peak power, ≤ 20 m GSD, ≤ 180 min delivery, 0.8 Mbit/s rate, 6 min nominal pass, ≥ 1.20× capacity factor.</li>
+                <li>Config C: 9.0 kg total mass, 25 W imaging load, 20 m GSD, 12 MB compressed batch, 2:1 lossless compression.</li>
+                <li>Subsystem Masses: 2.4 kg camera, 2.1 kg power, 1.6 kg structure, 2.7 kg avionics/radio/pointing/wiring.</li>
+                <li>Orbit &amp; Power: 60 min sunlight (18 W mean load, 33 W array output), 35 min eclipse (12 W mean load, 7 Wh demand), 80% max usable battery energy, 90% delivery efficiency, 80% round-trip efficiency.</li>
+                <li>Image &amp; Pointing: 1,000 × 1,000 px, 2 bands, 8 bits/sample, 12 images/batch, 1 MB = 1,000,000 bytes, h = 500,000 m, θ = 0.0001 rad.</li>
+              </ul>
+            </div>
+
+            <div class="pt-2 border-t border-slate-800">
+              <div class="text-teal-300 font-semibold uppercase mb-1.5">2. Derived / Calculated Engineering Quantities</div>
+              <ul class="space-y-1 text-slate-300 list-disc pl-4">
+                <li>Orbital Period: 60 min + 35 min = 95 min.</li>
+                <li>Subsystem Mass Sum: 2.4 + 2.1 + 1.6 + 2.7 = 8.8 kg (0.2 kg reconciliation delta to stated 9.0 kg Config C mass).</li>
+                <li>Uncompressed Image &amp; Batch: 2.0 MB/image; 24.0 MB per 12-image batch.</li>
+                <li>3-Min Pass Capacity &amp; Min Compression: 0.8 Mbit/s × 180 s = 144 Mbit = 18.0 MB; 12 MB × 1.20 = 14.4 MB required; 24 MB / (18 MB / 1.20) = 1.60:1 minimum compression.</li>
+                <li>Nominal Battery Sizing: 7.0 Wh / (0.80 × 0.90) = 9.72 Wh before additional design margin.</li>
+                <li>Daylight Array Recharge: 18 Wh load + (7.0 Wh / 0.80) = 26.75 Wh required vs. 33.0 Wh generated (+6.25 Wh margin).</li>
+                <li>Ground Displacement: 500,000 m × 0.0001 rad = 50 m (2.5 pixels at 20 m GSD).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Engineering Assumptions & Qualification Disclaimer -->
+        <div class="eng-panel p-5 sm:p-6 space-y-4 flex flex-col justify-between">
+          <div class="space-y-3">
+            <h3 class="text-lg font-bold text-white border-b border-slate-800 pb-3">Engineering Assumptions &amp; Validation Scope</h3>
+            <ul class="space-y-2 text-sm text-slate-300 list-disc pl-5">
+              <li><strong class="text-white">Decimal Megabyte Convention:</strong> Per assignment definition, <span class="font-mono text-cyan-300">1 MB = 1,000,000 bytes</span> (10⁶ bytes) and <span class="font-mono text-cyan-300">1 Mbit = 1,000,000 bits</span> (10⁶ bits).</li>
+              <li><strong class="text-white">Mass Budget Reconciliation:</strong> The listed subsystem masses sum to <span class="font-mono text-white">8.8 kg</span> whereas Configuration C states <span class="font-mono text-white">9.0 kg</span>; the <span class="font-mono text-amber-300">0.2 kg</span> difference is preserved explicitly as a mass reconciliation item rather than modifying either source figure.</li>
+              <li><strong class="text-white">Circular LEO Approximation:</strong> Ground displacement <span class="font-mono text-white">Δx ≈ h · θ</span> uses the small-angle nadir approximation at <span class="font-mono text-white">h = 500,000 m</span> without off-nadir Earth curvature distortion.</li>
+              <li><strong class="text-white">Illustrative 3D Geometry:</strong> Physical dimensions and external CAD forms in the Three.js model are conceptual engineering visualizations scaled consistently with the 9.0 kg bus configuration.</li>
+            </ul>
+          </div>
+
+          <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 space-y-1.5">
+            <div class="font-mono text-xs font-bold text-amber-300 uppercase">Preliminary Design Notice</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              These conceptual systems-engineering calculations and models are derived from the FenWatch preliminary mission design assignment. They verify feasibility at the conceptual level and <strong class="text-white">are not equivalent to flight qualification, environmental testing, or flight-ready hardware certification</strong>.
+            </p>
+            <p class="font-mono text-[11px] text-slate-400 pt-1">
+              Reference Source: FenWatch Satellite Design Assignment Specification (Configuration C Baseline &amp; Orbit/Power/Data Exercises).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-800/90 bg-[#04070e] py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-slate-500">
+      <div>FENWATCH SPACECRAFT ENGINEERING REVIEW // CONFIGURATION C</div>
+      <div>ALL QUANTITIES IN SI UNITS // PRELIMINARY CONCEPTUAL DESIGN</div>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       JAVASCRIPT APPLICATION MODULES
+       1. Satellite3DEngine (Three.js 3D Spacecraft, Raycasting, Exploded View)
+       2. EngineeringCalculators (Live Interactive SI Calculators)
+       3. OrbitalSimulator (HTML5 Canvas 95-min LEO & Eclipse Visualization)
+       4. WorkflowAnimator (6-Stage Data Pipeline Controller)
+       5. UIController (Navigation, Tabs, Subsystem Inspector)
+       ======================================================================== -->
+  <script>
+    'use strict';
+
+    /* ========================================================================
+       SUBSYSTEM METADATA DICTIONARY (SOURCE-OF-TRUTH TELEMETRY FOR 3D INSPECTOR)
+       ======================================================================== */
+    const SUBSYSTEM_METADATA = {
+      all: {
+        tag: 'SYSTEM OVERVIEW',
+        title: 'FenWatch Flight Bus (Config C)',
+        mass: '9.0 kg total',
+        power: '25 W peak / 18 W avg',
+        desc: 'Integrated 9.0 kg Low Earth Orbit spacecraft carrying a nadir-pointing dual-band optical flood-monitoring payload, deployable solar wings, internal battery/avionics decks, RF downlink antenna, and passive/active thermal control.',
+        specs: [
+          '• Total Mass: 9.0 kg (10.0 kg max limit)',
+          '• Subsystem Sum: 8.8 kg (+0.2 kg reconciliation)',
+          '• Unallocated Margin: 1.0 kg (≥ 1.0 kg req)',
+          '• Orbit: 500,000 m altitude, 95 min period'
+        ],
+        tip: 'Activate "Exploded View" above to separate outer MLI panels and view the internal battery, reaction wheels, and onboard computer deck.'
+      },
+      payload: {
+        tag: 'SUBSYSTEM 01 // PAYLOAD',
+        title: 'Earth-Observation Optical Camera',
+        mass: '2.4 kg',
+        power: '25 W (Imaging)',
+        desc: 'Nadir-pointing (-Z) dual-band 8-bit multispectral optical telescope and baffled aperture assembly. Captures 1,000 × 1,000 pixel frames at 20 m ground sampling distance to discriminate floodwater boundaries.',
+        specs: [
+          '• Camera Mass: 2.4 kg',
+          '• Imaging Power: 25 W (≤ 30 W ceiling)',
+          '• Resolution: 20 m GSD, 2 bands, 8-bit',
+          '• Batch Volume: 12 frames = 24 MB raw / 12 MB compressed'
+        ],
+        tip: 'Mounted directly to the rigid nadir optical bench to preserve the 0.0001 rad pointing accuracy.'
+      },
+      solar: {
+        tag: 'SUBSYSTEM 02A // EPS GENERATION',
+        title: 'Deployable Photovoltaic Solar Arrays',
+        mass: 'Included in 2.1 kg EPS',
+        power: '33 W mean bus output',
+        desc: 'Two articulated solar array wings deployed along the ±Y axes after launch separation. Generates an average of 33 W at the power bus during the 60-minute sunlit portion of each orbit.',
+        specs: [
+          '• Sunlight Duration: 60 min (1.0 h)',
+          '• Mean Bus Output: 33 W (33.0 Wh/orbit)',
+          '• Daylight Load + Recharge: 26.75 Wh required',
+          '• Net Sunlit Energy Margin: +6.25 Wh/orbit'
+        ],
+        tip: 'Solar array wings articulate about the Y-axis yokes to track solar illumination while the camera remains pointed nadir (-Z).'
+      },
+      battery: {
+        tag: 'SUBSYSTEM 02B // EPS STORAGE & PCDU',
+        title: 'Battery Pack & Power Distribution',
+        mass: 'Included in 2.1 kg EPS',
+        power: '12 W eclipse supply',
+        desc: 'Internal modular battery pack and Power Conditioning & Distribution Unit (PCDU) mounted on the lower internal avionics deck. Sustains spacecraft loads across the 35-minute Earth eclipse.',
+        specs: [
+          '• Eclipse Demand: 12 W × 35 min = 7.0 Wh',
+          '• Max Usable Nominal Energy: 80%',
+          '• Energy Delivery Efficiency: 90%',
+          '• Min Nominal Capacity (before margin): 9.72 Wh'
+        ],
+        tip: 'Use the Exploded View slider to translate the outer MLI panels outward and inspect the internal battery cell block.'
+      },
+      comms: {
+        tag: 'SUBSYSTEM 03 // COMMUNICATIONS',
+        title: 'RF Transmitter & Downlink Antenna',
+        mass: 'Shared in 2.7 kg allocation',
+        power: '0.8 Mbit/s science rate',
+        desc: 'Nadir-canted directional downlink antenna and internal RF transceiver module. Transmits compressed 12 MB flood-monitoring image batches during ground station passes.',
+        specs: [
+          '• Usable Science Data Rate: 0.8 Mbit/s',
+          '• Nominal 6-Min Pass Capacity: 36.0 MB',
+          '• Shortened 3-Min Pass Capacity: 18.0 MB',
+          '• Required Capacity (1.20×): 14.4 MB (PASS)'
+        ],
+        tip: 'Even in a shortened 3-minute contact, 18.0 MB capacity exceeds the 14.4 MB requirement (including 20% allowance).'
+      },
+      structure: {
+        tag: 'SUBSYSTEM 04 // STRUCTURE & MECHANISMS',
+        title: 'Primary Bus Frame & Camera Support',
+        mass: '1.6 kg',
+        power: 'Passive structural',
+        desc: 'Machined metallic structural frame, internal equipment decks, optical camera support ring, and solar-wing hinge mechanisms providing mechanical stiffness during launch and orbit.',
+        specs: [
+          '• Allocated Mass: 1.6 kg (17.8% of 9.0 kg)',
+          '• Supports: 2.4 kg camera + internal decks',
+          '• Interfaces: Nadir optical mount & ±Y hinges',
+          '• Reconciliation Note: +0.2 kg delta to 9.0 kg total'
+        ],
+        tip: 'Notice the internal horizontal equipment shelves separating the battery deck from the upper ADCS/OBC deck.'
+      },
+      avionics: {
+        tag: 'SUBSYSTEM 05 // AVIONICS & ADCS',
+        title: 'Onboard Computer, Sensors & Actuators',
+        mass: 'Shared in 2.7 kg allocation',
+        power: '0.0001 rad pointing ref',
+        desc: 'Onboard computer (OBC) performing 2:1 lossless image compression, paired with attitude sensors and 3-axis reaction wheels/magnetorquers for precision nadir pointing.',
+        specs: [
+          '• Allocation: 2.7 kg (Avionics, Radio, ADCS, Wiring)',
+          '• Compression: 24 MB → 12 MB (2:1 lossless)',
+          '• Pointing Example: 0.0001 rad at 500,000 m',
+          '• Ground Displacement: Δx ≈ 50 m (2.5 px)'
+        ],
+        tip: 'Three orthogonal reaction wheels and the star-tracker optical head are visible on the upper internal deck in Exploded View.'
+      },
+      thermal: {
+        tag: 'SUBSYSTEM 06 // THERMAL CONTROL',
+        title: 'Radiator, Thermal Straps & MLI Blankets',
+        mass: 'Integrated bus thermal hardware',
+        power: 'Passive + trim heaters',
+        desc: 'Side-mounted high-emissivity space radiator (+X face), conductive copper thermal straps from payload/electronics, survival heaters, and multilayer insulation (MLI) blankets.',
+        specs: [
+          '• Conduction: Thermal straps to +X radiator',
+          '• Radiation: IR emission to deep space',
+          '• Insulation: MLI blankets dampen 60/35 min swings',
+          '• Note: Radiator area not invented (no flux spec)'
+        ],
+        tip: 'Gold Kapton-toned MLI panels enclose the bus sides and slide outward in Exploded View to reveal internal thermal straps.'
+      }
+    };
+
+    /* ========================================================================
+       MODULE 1: THREE.JS INTERACTIVE 3D SPACECRAFT ENGINE
+       ======================================================================== */
+    const Satellite3DEngine = (() => {
+      let scene, camera, renderer, spacecraftGroup;
+      let autoRotate = true;
+      let explodeTarget = 0;
+      let explodeCurrent = 0;
+      let selectedPartKey = 'all';
+
+      // Camera spherical orbit state (custom smooth controls without external script dependency)
+      const camState = {
+        theta: 0.68,
+        phi: 1.08,
+        radius: 6.4,
+        targetRadius: 6.4,
+        isDragging: false,
+        prevX: 0,
+        prevY: 0,
+        pinchDist: 0
+      };
+
+      // Registry of selectable groups and explodable offsets
+      const partGroups = {};
+      const explodableItems = [];
+      const interactiveMeshes = [];
+      let guideLinesGroup;
+
+      function createSolarCellTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        // Deep photovoltaic navy-blue base
+        ctx.fillStyle = '#091b3a';
+        ctx.fillRect(0, 0, 256, 512);
+
+        // Solar cell grid lines
+        ctx.strokeStyle = '#1e4b8f';
+        ctx.lineWidth = 2;
+        const cols = 4;
+        const rows = 8;
+        const cellW = 256 / cols;
+        const cellH = 512 / rows;
+
+        for (let c = 0; c <= cols; c++) {
+          ctx.beginPath();
+          ctx.moveTo(c * cellW, 0);
+          ctx.lineTo(c * cellW, 512);
+          ctx.stroke();
+        }
+        for (let r = 0; r <= rows; r++) {
+          ctx.beginPath();
+          ctx.moveTo(0, r * cellH);
+          ctx.lineTo(256, r * cellH);
+          ctx.stroke();
+        }
+
+        // Fine silver busbars
+        ctx.strokeStyle = 'rgba(148, 197, 255, 0.35)';
+        ctx.lineWidth = 1;
+        for (let c = 0; c < cols; c++) {
+          const x = c * cellW + cellW * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 512);
+          ctx.stroke();
+        }
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.anisotropy = 4;
+        return texture;
+      }
+
+      function registerPart(group, key, explodeOffset = new THREE.Vector3(0, 0, 0)) {
+        partGroups[key] = partGroups[key] || [];
+        partGroups[key].push(group);
+
+        group.traverse((child) => {
+          if (child.isMesh) {
+            child.userData.partKey = key;
+            // Store original emissive color for clean highlight toggling
+            if (child.material && child.material.emissive) {
+              child.userData.baseEmissive = child.material.emissive.clone();
+              child.userData.baseEmissiveIntensity = child.material.emissiveIntensity || 0;
+            }
+            interactiveMeshes.push(child);
+          }
+        });
+
+        if (explodeOffset.lengthSq() > 0) {
+          explodableItems.push({
+            obj: group,
+            basePos: group.position.clone(),
+            offset: explodeOffset
+          });
+        }
+      }
+
+      function buildSpacecraft() {
+        spacecraftGroup = new THREE.Group();
+        scene.add(spacecraftGroup);
+
+        // Shared aerospace PBR materials
+        const matAluminum = new THREE.MeshStandardMaterial({
+          color: 0x94a3b8,
+          metalness: 0.78,
+          roughness: 0.28
+        });
+        const matDarkAlloy = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          metalness: 0.65,
+          roughness: 0.38
+        });
+        const matMLI = new THREE.MeshStandardMaterial({
+          color: 0xd99b26,
+          metalness: 0.85,
+          roughness: 0.32
+        });
+        const matRadiator = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          metalness: 0.25,
+          roughness: 0.22,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.06
+        });
+        const matCopper = new THREE.MeshStandardMaterial({
+          color: 0xd97706,
+          metalness: 0.88,
+          roughness: 0.24
+        });
+        const matLens = new THREE.MeshPhysicalMaterial({
+          color: 0x0284c7,
+          metalness: 0.1,
+          roughness: 0.08,
+          emissive: 0x00d4ff,
+          emissiveIntensity: 0.25
+        });
+        const matSolarCell = new THREE.MeshStandardMaterial({
+          map: createSolarCellTexture(),
+          metalness: 0.45,
+          roughness: 0.25
+        });
+        const matBattery = new THREE.MeshStandardMaterial({
+          color: 0x0d9488,
+          metalness: 0.5,
+          roughness: 0.35
+        });
+        const matPCB = new THREE.MeshStandardMaterial({
+          color: 0x065f46,
+          metalness: 0.4,
+          roughness: 0.45
+        });
+
+        /* --------------------------------------------------------------------
+           4. PRIMARY STRUCTURE & MECHANISMS (1.6 kg)
+           Central structural frame, 4 corner longerons, top/bottom plates, internal shelves
+           -------------------------------------------------------------------- */
+        const structureGroup = new THREE.Group();
+        const busW = 1.25;
+        const busH = 1.55;
+        const busD = 1.25;
+
+        // Top (+Z Zenith) & Bottom (-Z Nadir) Structural Plates
+        const topPlate = new THREE.Mesh(new THREE.BoxGeometry(busW, 0.07, busD), matAluminum);
+        topPlate.position.set(0, busH / 2, 0);
+        structureGroup.add(topPlate);
+
+        const bottomPlate = new THREE.Mesh(new THREE.BoxGeometry(busW, 0.08, busD), matAluminum);
+        bottomPlate.position.set(0, -busH / 2, 0);
+        structureGroup.add(bottomPlate);
+
+        // Two Internal Equipment Decks
+        const lowerShelf = new THREE.Mesh(new THREE.BoxGeometry(busW - 0.12, 0.04, busD - 0.12), matAluminum);
+        lowerShelf.position.set(0, -0.22, 0);
+        structureGroup.add(lowerShelf);
+
+        const upperShelf = new THREE.Mesh(new THREE.BoxGeometry(busW - 0.12, 0.04, busD - 0.12), matAluminum);
+        upperShelf.position.set(0, 0.28, 0);
+        structureGroup.add(upperShelf);
+
+        // Four Corner Structural Longerons
+        const cornerCoords = [
+          [-busW / 2 + 0.05, -busD / 2 + 0.05],
+          [busW / 2 - 0.05, -busD / 2 + 0.05],
+          [-busW / 2 + 0.05, busD / 2 - 0.05],
+          [busW / 2 - 0.05, busD / 2 - 0.05]
+        ];
+        cornerCoords.forEach(([cx, cz]) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, busH, 0.08), matAluminum);
+          post.position.set(cx, 0, cz);
+          structureGroup.add(post);
+        });
+
+        // Camera Optical Support Ring on Nadir Plate (-Y in Three.js = Nadir)
+        const camMountRing = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.40, 0.08, 28), matDarkAlloy);
+        camMountRing.position.set(-0.14, -busH / 2 - 0.05, 0);
+        structureGroup.add(camMountRing);
+
+        spacecraftGroup.add(structureGroup);
+        registerPart(structureGroup, 'structure');
+
+        /* --------------------------------------------------------------------
+           1. EARTH-OBSERVATION PAYLOAD CAMERA (2.4 kg)
+           Nadir-pointing optical barrel, baffled aperture, primary objective lens, detector housing
+           -------------------------------------------------------------------- */
+        const payloadGroup = new THREE.Group();
+        payloadGroup.position.set(-0.14, -busH / 2 - 0.34, 0);
+
+        // Detector & Focal Plane Electronics Box (inside lower bay)
+        const focalBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.46), matDarkAlloy);
+        focalBox.position.set(0, 0.42, 0);
+        payloadGroup.add(focalBox);
+
+        // Optical Telescope Barrel
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.48, 32), matDarkAlloy);
+        barrel.position.set(0, 0.04, 0);
+        payloadGroup.add(barrel);
+
+        // Sunshade Baffle Hood
+        const baffle = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.28, 0.14, 32, 1, true), matAluminum);
+        baffle.material = matAluminum.clone();
+        baffle.material.side = THREE.DoubleSide;
+        baffle.position.set(0, -0.24, 0);
+        payloadGroup.add(baffle);
+
+        // Dual-Band Coated Optical Objective Lens
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 32), matLens);
+        lens.position.set(0, -0.19, 0);
+        payloadGroup.add(lens);
+
+        spacecraftGroup.add(payloadGroup);
+        registerPart(payloadGroup, 'payload', new THREE.Vector3(0, -1.05, 0));
+
+        /* --------------------------------------------------------------------
+           2a. DEPLOYABLE SOLAR ARRAY WINGS (EPS - 2.1 kg shared)
+           Left (-X) and Right (+X) articulated photovoltaic wings with yoke hinges
+           -------------------------------------------------------------------- */
+        const wingConfigs = [
+          { side: -1, name: 'left' },
+          { side: 1, name: 'right' }
+        ];
+
+        wingConfigs.forEach(({ side }) => {
+          const solarWingGroup = new THREE.Group();
+          solarWingGroup.position.set(side * (busW / 2 + 0.04), 0.08, 0);
+
+          // Deployment Hinge Yoke
+          const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.12), matAluminum);
+          yoke.position.set(side * 0.13, 0, 0);
+          solarWingGroup.add(yoke);
+
+          // Inner Panel Segment
+          const panel1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.035, 0.78), matSolarCell);
+          panel1.position.set(side * 0.84, 0, 0);
+          solarWingGroup.add(panel1);
+
+          // Panel Aluminum Backing Frame
+          const frame1 = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.02, 0.81), matAluminum);
+          frame1.position.set(side * 0.84, -0.015, 0);
+          solarWingGroup.add(frame1);
+
+          // Inter-panel Hinge
+          const midHinge = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.76, 12), matAluminum);
+          midHinge.rotation.x = Math.PI / 2;
+          midHinge.position.set(side * 1.45, 0, 0);
+          solarWingGroup.add(midHinge);
+
+          // Outer Panel Segment
+          const panel2 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.035, 0.78), matSolarCell);
+          panel2.position.set(side * 2.06, 0, 0);
+          solarWingGroup.add(panel2);
+
+          const frame2 = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.02, 0.81), matAluminum);
+          frame2.position.set(side * 2.06, -0.015, 0);
+          solarWingGroup.add(frame2);
+
+          spacecraftGroup.add(solarWingGroup);
+          registerPart(solarWingGroup, 'solar', new THREE.Vector3(side * 1.15, 0, 0));
+        });
+
+        /* --------------------------------------------------------------------
+           2b. BATTERY PACK & POWER DISTRIBUTION ELECTRONICS (EPS - 2.1 kg shared)
+           Mounted internally on lower shelf (+X side beside camera focal housing)
+           -------------------------------------------------------------------- */
+        const batteryGroup = new THREE.Group();
+        batteryGroup.position.set(0.28, -0.04, 0);
+
+        const batPack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.30, 0.56), matBattery);
+        batteryGroup.add(batPack);
+
+        // Battery cell ribs
+        for (let i = -1; i <= 1; i++) {
+          const cellBand = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.32, 0.04), matDarkAlloy);
+          cellBand.position.set(0, 0, i * 0.16);
+          batteryGroup.add(cellBand);
+        }
+
+        // Power Conditioning & Distribution Unit (PCDU)
+        const pcdu = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.48), matPCB);
+        pcdu.position.set(0, 0.22, 0);
+        batteryGroup.add(pcdu);
+
+        spacecraftGroup.add(batteryGroup);
+        registerPart(batteryGroup, 'battery', new THREE.Vector3(0.65, -0.15, 0.55));
+
+        /* --------------------------------------------------------------------
+           3. COMMUNICATION ANTENNA & RF TRANSMITTER (Shared 2.7 kg allocation)
+           Nadir-canted directional patch/helical downlink antenna + internal RF module
+           -------------------------------------------------------------------- */
+        const commsGroup = new THREE.Group();
+        commsGroup.position.set(0.34, -busH / 2 - 0.12, 0.24);
+
+        // Internal RF Transceiver Box
+        const rfBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.32), matAluminum);
+        rfBox.position.set(0, 0.26, 0);
+        commsGroup.add(rfBox);
+
+        // Antenna Pedestal & Ground Plane Patch
+        const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.05, 24), matRadiator);
+        antBase.position.set(0, 0.04, 0);
+        commsGroup.add(antBase);
+
+        // Helical / Feed Horn Element
+        const feedMast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.24, 16), matCopper);
+        feedMast.position.set(0, -0.10, 0);
+        commsGroup.add(feedMast);
+
+        const feedTip = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 16), matCopper);
+        feedTip.position.set(0, -0.22, 0);
+        commsGroup.add(feedTip);
+
+        spacecraftGroup.add(commsGroup);
+        registerPart(commsGroup, 'comms', new THREE.Vector3(0.55, -0.95, 0.55));
+
+        /* --------------------------------------------------------------------
+           5. AVIONICS & ATTITUDE CONTROL (ADCS - Shared 2.7 kg allocation)
+           Onboard computer stack, 3-axis reaction wheels, and zenith star tracker
+           -------------------------------------------------------------------- */
+        const avionicsGroup = new THREE.Group();
+        avionicsGroup.position.set(-0.08, 0.48, 0);
+
+        // Onboard Computer (OBC) Stack
+        const obcBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.44), matPCB);
+        obcBox.position.set(-0.18, 0, 0);
+        avionicsGroup.add(obcBox);
+
+        // 3 Orthogonal Reaction Wheels
+        const wheelPositions = [
+          [0.24, -0.05, 0.16, 0, 0, 0],
+          [0.24, -0.05, -0.16, Math.PI / 2, 0, 0],
+          [0.24, 0.10, 0, 0, 0, Math.PI / 2]
+        ];
+        wheelPositions.forEach(([wx, wy, wz, rx, ry, rz]) => {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 24), matDarkAlloy);
+          wheel.position.set(wx, wy, wz);
+          wheel.rotation.set(rx, ry, rz);
+          avionicsGroup.add(wheel);
+        });
+
+        // Zenith Star Tracker / Sun Sensor Head protruding slightly above top plate
+        const starTracker = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 20), matDarkAlloy);
+        starTracker.position.set(0.22, 0.34, 0.22);
+        avionicsGroup.add(starTracker);
+
+        const trackerOptic = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 20), matLens);
+        trackerOptic.position.set(0.22, 0.45, 0.22);
+        avionicsGroup.add(trackerOptic);
+
+        spacecraftGroup.add(avionicsGroup);
+        registerPart(avionicsGroup, 'avionics', new THREE.Vector3(-0.55, 0.95, -0.55));
+
+        /* --------------------------------------------------------------------
+           6. THERMAL CONTROL SYSTEM (Radiator, Copper Straps & MLI Blankets)
+           -------------------------------------------------------------------- */
+        // +Z Front MLI Blanket Panel (slides forward in Z when exploded)
+        const mliFront = new THREE.Group();
+        const frontSheet = new THREE.Mesh(new THREE.BoxGeometry(busW - 0.06, busH - 0.12, 0.03), matMLI);
+        frontSheet.position.set(0, 0, busD / 2 + 0.015);
+        mliFront.add(frontSheet);
+        spacecraftGroup.add(mliFront);
+        registerPart(mliFront, 'thermal', new THREE.Vector3(0, 0, 1.25));
+
+        // -Z Back MLI Blanket Panel (slides backward in -Z when exploded)
+        const mliBack = new THREE.Group();
+        const backSheet = new THREE.Mesh(new THREE.BoxGeometry(busW - 0.06, busH - 0.12, 0.03), matMLI);
+        backSheet.position.set(0, 0, -busD / 2 - 0.015);
+        mliBack.add(backSheet);
+        spacecraftGroup.add(mliBack);
+        registerPart(mliBack, 'thermal', new THREE.Vector3(0, 0, -1.25));
+
+        // Side Radiator Panel + Copper Thermal Straps
+        const radiatorGroup = new THREE.Group();
+        const radPanel = new THREE.Mesh(new THREE.BoxGeometry(0.04, busH - 0.24, busD - 0.26), matRadiator);
+        radPanel.position.set(busW / 2 + 0.025, 0, 0);
+        radiatorGroup.add(radPanel);
+
+        // Copper Conductive Thermal Straps linking internal decks to radiator
+        const strapUpper = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.16), matCopper);
+        strapUpper.position.set(busW / 2 - 0.14, 0.34, 0.15);
+        radiatorGroup.add(strapUpper);
+
+        const strapLower = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.16), matCopper);
+        strapLower.position.set(busW / 2 - 0.14, -0.26, -0.15);
+        radiatorGroup.add(strapLower);
+
+        spacecraftGroup.add(radiatorGroup);
+        registerPart(radiatorGroup, 'thermal', new THREE.Vector3(0.95, 0.45, 0));
+
+        /* --------------------------------------------------------------------
+           EXPLODED VIEW ALIGNMENT GUIDE LINES
+           -------------------------------------------------------------------- */
+        guideLinesGroup = new THREE.Group();
+        guideLinesGroup.visible = false;
+        const lineMat = new THREE.LineDashedMaterial({
+          color: 0x00d4ff,
+          dashSize: 0.12,
+          gapSize: 0.08,
+          transparent: true,
+          opacity: 0.45
+        });
+
+        const axisSegments = [
+          [new THREE.Vector3(0, -0.8, 0), new THREE.Vector3(0, -2.1, 0)],   // Payload nadir axis
+          [new THREE.Vector3(-0.6, 0.08, 0), new THREE.Vector3(-3.8, 0.08, 0)], // -Y solar wing axis
+          [new THREE.Vector3(0.6, 0.08, 0), new THREE.Vector3(3.8, 0.08, 0)],   // +Y solar wing axis
+          [new THREE.Vector3(0, 0, 0.6), new THREE.Vector3(0, 0, 2.0)],     // Front MLI axis
+          [new THREE.Vector3(0, 0, -0.6), new THREE.Vector3(0, 0, -2.0)]    // Back MLI axis
+        ];
+
+        axisSegments.forEach(([p1, p2]) => {
+          const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+          const line = new THREE.Line(geom, lineMat);
+          line.computeLineDistances();
+          guideLinesGroup.add(line);
+        });
+        spacecraftGroup.add(guideLinesGroup);
+      }
+
+      function updateCameraPosition() {
+        camState.radius += (camState.targetRadius - camState.radius) * 0.14;
+        const sinPhi = Math.sin(camState.phi);
+        camera.position.x = camState.radius * sinPhi * Math.sin(camState.theta);
+        camera.position.y = camState.radius * Math.cos(camState.phi);
+        camera.position.z = camState.radius * sinPhi * Math.cos(camState.theta);
+        camera.lookAt(0, 0, 0);
+      }
+
+      function highlightPart(key) {
+        selectedPartKey = key;
+
+        // Reset all meshes to base emissive state
+        interactiveMeshes.forEach((mesh) => {
+          if (mesh.material && mesh.material.emissive && mesh.userData.baseEmissive) {
+            mesh.material.emissive.copy(mesh.userData.baseEmissive);
+            mesh.material.emissiveIntensity = mesh.userData.baseEmissiveIntensity;
+          }
+        });
+
+        // Apply cyan highlight to selected subsystem
+        if (key !== 'all' && partGroups[key]) {
+          partGroups[key].forEach((grp) => {
+            grp.traverse((child) => {
+              if (child.isMesh && child.material && child.material.emissive) {
+                child.material.emissive.setHex(0x00d4ff);
+                child.material.emissiveIntensity = 0.42;
+              }
+            });
+          });
+        }
+
+        // Update UI Inspector & Pills
+        const meta = SUBSYSTEM_METADATA[key] || SUBSYSTEM_METADATA.all;
+        document.getElementById('badge-part-name').textContent = meta.title;
+        document.getElementById('inspector-tag').textContent = meta.tag;
+        document.getElementById('inspector-title').textContent = meta.title;
+        document.getElementById('inspector-mass').textContent = meta.mass;
+        document.getElementById('inspector-power').textContent = meta.power;
+        document.getElementById('inspector-desc').textContent = meta.desc;
+        document.getElementById('inspector-tip').textContent = meta.tip;
+
+        const specsEl = document.getElementById('inspector-specs');
+        specsEl.innerHTML = meta.specs.map((s) => `<li>${s}</li>`).join('');
+
+        document.querySelectorAll('.part-pill').forEach((btn) => {
+          const isMatch = btn.dataset.part === key;
+          btn.classList.toggle('border-cyan-400', isMatch);
+          btn.classList.toggle('bg-cyan-500/20', isMatch);
+          btn.classList.toggle('text-white', isMatch);
+          btn.classList.toggle('border-slate-700', !isMatch);
+          btn.classList.toggle('bg-slate-900/90', !isMatch);
+          btn.classList.toggle('text-slate-300', !isMatch);
+        });
+      }
+
+      function setExplodeFactor(percent) {
+        explodeTarget = Math.max(0, Math.min(1, percent / 100));
+        document.getElementById('explode-slider').value = Math.round(percent);
+        document.getElementById('explode-val').textContent = `${Math.round(percent)}%`;
+
+        const btn = document.getElementById('btn-toggle-explode');
+        if (explodeTarget > 0.05) {
+          btn.textContent = 'Exploded View: ON';
+          btn.classList.add('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-400/50');
+        } else {
+          btn.textContent = 'Exploded View: OFF';
+          btn.classList.remove('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-400/50');
+        }
+      }
+
+      function init() {
+        const container = document.getElementById('satellite-canvas-container');
+        if (!container || typeof THREE === 'undefined') return;
+
+        scene = new THREE.Scene();
+
+        const width = container.clientWidth || 640;
+        const height = container.clientHeight || 480;
+        camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+        updateCameraPosition();
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        // Studio & Orbital Sunlight Illumination
+        const ambientLight = new THREE.AmbientLight(0x93c5fd, 0.55);
+        scene.add(ambientLight);
+
+        const solarKeyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+        solarKeyLight.position.set(6, 7, 5);
+        scene.add(solarKeyLight);
+
+        const earthAlbedoFill = new THREE.DirectionalLight(0x38bdf8, 0.45);
+        earthAlbedoFill.position.set(-4, -6, -3);
+        scene.add(earthAlbedoFill);
+
+        // Subtle Orbital Reference Grid Ring around Satellite
+        const ringGeom = new THREE.RingGeometry(3.35, 3.38, 96);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x0ea5e9,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.18
+        });
+        const refRing = new THREE.Mesh(ringGeom, ringMat);
+        refRing.rotation.x = Math.PI / 2;
+        refRing.position.y = -1.65;
+        scene.add(refRing);
+
+        buildSpacecraft();
+
+        // Pointer & Touch Orbit Controls + Raycasting Click Selection
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        let downX = 0;
+        let downY = 0;
+
+        const dom = renderer.domElement;
+
+        dom.addEventListener('pointerdown', (e) => {
+          camState.isDragging = true;
+          camState.prevX = e.clientX;
+          camState.prevY = e.clientY;
+          downX = e.clientX;
+          downY = e.clientY;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (!camState.isDragging) return;
+          const dx = e.clientX - camState.prevX;
+          const dy = e.clientY - camState.prevY;
+          camState.prevX = e.clientX;
+          camState.prevY = e.clientY;
+
+          camState.theta -= dx * 0.008;
+          camState.phi = Math.max(0.22, Math.min(Math.PI - 0.22, camState.phi - dy * 0.008));
+        });
+
+        window.addEventListener('pointerup', (e) => {
+          if (!camState.isDragging) return;
+          camState.isDragging = false;
+
+          // Detect clean click (minimal drag movement) for 3D part selection
+          const moveDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+          if (moveDist < 6) {
+            const rect = dom.getBoundingClientRect();
+            if (
+              e.clientX >= rect.left &&
+              e.clientX <= rect.right &&
+              e.clientY >= rect.top &&
+              e.clientY <= rect.bottom
+            ) {
+              pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+              pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+              raycaster.setFromCamera(pointer, camera);
+              const hits = raycaster.intersectObjects(interactiveMeshes, false);
+              if (hits.length > 0 && hits[0].object.userData.partKey) {
+                highlightPart(hits[0].object.userData.partKey);
+              }
+            }
+          }
+        });
+
+        // Mouse Wheel Zoom
+        dom.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            camState.targetRadius = Math.max(3.4, Math.min(11.5, camState.targetRadius + e.deltaY * 0.004));
+          },
+          { passive: false }
+        );
+
+        // Two-Finger Pinch Zoom for Touchscreens
+        dom.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.touches.length === 2) {
+              camState.pinchDist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+              );
+            }
+          },
+          { passive: true }
+        );
+
+        dom.addEventListener(
+          'touchmove',
+          (e) => {
+            if (e.touches.length === 2) {
+              const newDist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+              );
+              const delta = camState.pinchDist - newDist;
+              camState.pinchDist = newDist;
+              camState.targetRadius = Math.max(3.4, Math.min(11.5, camState.targetRadius + delta * 0.015));
+            }
+          },
+          { passive: true }
+        );
+
+        // Responsive Resize Observer
+        window.addEventListener('resize', () => {
+          if (!container || !renderer || !camera) return;
+          const w = container.clientWidth;
+          const h = container.clientHeight;
+          if (w > 0 && h > 0) {
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+          }
+        });
+
+        // UI Button Listeners
+        document.getElementById('btn-reset-cam').addEventListener('click', () => {
+          camState.theta = 0.68;
+          camState.phi = 1.08;
+          camState.targetRadius = 6.4;
+          highlightPart('all');
+        });
+
+        document.getElementById('btn-toggle-rotate').addEventListener('click', (e) => {
+          autoRotate = !autoRotate;
+          e.target.textContent = `Auto-Rotate: ${autoRotate ? 'ON' : 'OFF'}`;
+        });
+
+        document.getElementById('btn-toggle-explode').addEventListener('click', () => {
+          setExplodeFactor(explodeTarget > 0.5 ? 0 : 100);
+        });
+
+        document.getElementById('explode-slider').addEventListener('input', (e) => {
+          setExplodeFactor(parseFloat(e.target.value));
+        });
+
+        document.querySelectorAll('.part-pill').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            highlightPart(btn.dataset.part);
+          });
+        });
+
+        // Animation Loop
+        function animate() {
+          requestAnimationFrame(animate);
+
+          if (autoRotate && !camState.isDragging) {
+            camState.theta += 0.0032;
+          }
+
+          // Smoothly interpolate exploded assembly positions
+          explodeCurrent += (explodeTarget - explodeCurrent) * 0.12;
+          explodableItems.forEach((item) => {
+            item.obj.position.copy(item.basePos).addScaledVector(item.offset, explodeCurrent);
+          });
+          if (guideLinesGroup) {
+            guideLinesGroup.visible = explodeCurrent > 0.08;
+          }
+
+          updateCameraPosition();
+          renderer.render(scene, camera);
+        }
+
+        animate();
+      }
+
+      return { init, highlightPart };
+    })();
+
+    /* ========================================================================
+       MODULE 2: LIVE ENGINEERING CALCULATORS (STRICT SI UNITS & FORMULAS)
+       ======================================================================== */
+    const EngineeringCalculators = (() => {
+      function safeNum(id, fallback = 0) {
+        const el = document.getElementById(id);
+        if (!el) return fallback;
+        const val = parseFloat(el.value);
+        return Number.isFinite(val) ? val : fallback;
+      }
+
+      // 1. Power, Energy & Array Recharge Calculator
+      function updatePowerEnergy() {
+        const sunMin = Math.max(0, safeNum('calc-sun-min', 60));
+        const sunW = Math.max(0, safeNum('calc-sun-w', 18));
+        const arrW = Math.max(0, safeNum('calc-arr-w', 33));
+        const eclMin = Math.max(0, safeNum('calc-ecl-min', 35));
+        const eclW = Math.max(0, safeNum('calc-ecl-w', 12));
+        const rtEffPct = Math.max(1, Math.min(100, safeNum('calc-rt-eff', 80)));
+
+        const sunH = sunMin / 60;
+        const eclH = eclMin / 60;
+        const periodMin = sunMin + eclMin;
+
+        const sunEnergyWh = sunW * sunH;
+        const eclEnergyWh = eclW * eclH;
+        const rechargeInputWh = eclEnergyWh / (rtEffPct / 100);
+        const totalSunDemandWh = sunEnergyWh + rechargeInputWh;
+        const arrayGenWh = arrW * sunH;
+        const netMarginWh = arrayGenWh - totalSunDemandWh;
+        const avgReqW = sunH > 0 ? totalSunDemandWh / sunH : 0;
+
+        const pass = netMarginWh >= 0;
+
+        document.getElementById('res-power-energy').innerHTML = `
+          <div class="flex justify-between text-slate-400">
+            <span>Orbital Period:</span>
+            <span class="text-white">${sunMin.toFixed(0)} + ${eclMin.toFixed(0)} = <strong>${periodMin.toFixed(1)} min</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Sunlight Load Energy (E = P·t):</span>
+            <span class="text-white">${sunW.toFixed(1)} W × ${sunH.toFixed(3)} h = <strong>${sunEnergyWh.toFixed(2)} Wh</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Eclipse Load Energy (E = P·t):</span>
+            <span class="text-white">${eclW.toFixed(1)} W × ${eclH.toFixed(3)} h = <strong>${eclEnergyWh.toFixed(2)} Wh</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Battery Recharge Input (@ ${rtEffPct.toFixed(0)}% RT):</span>
+            <span class="text-white">${eclEnergyWh.toFixed(2)} Wh / ${(rtEffPct / 100).toFixed(2)} = <strong>${rechargeInputWh.toFixed(2)} Wh</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400 border-t border-slate-800 pt-1.5">
+            <span>Total Daylight Energy Needed:</span>
+            <span class="text-cyan-300 font-semibold">${totalSunDemandWh.toFixed(2)} Wh (${avgReqW.toFixed(2)} W avg)</span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Solar Array Generation:</span>
+            <span class="text-white">${arrW.toFixed(1)} W × ${sunH.toFixed(3)} h = <strong>${arrayGenWh.toFixed(2)} Wh</strong></span>
+          </div>
+          <div class="flex justify-between items-center pt-1">
+            <span class="text-slate-300 font-semibold">Orbital Energy Margin:</span>
+            <span class="px-2 py-0.5 rounded font-bold ${pass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}">
+              ${netMarginWh >= 0 ? '+' : ''}${netMarginWh.toFixed(2)} Wh (${pass ? 'POSITIVE BALANCE' : 'DEFICIT'})
+            </span>
+          </div>
+        `;
+      }
+
+      // 2. Battery Sizing Calculator
+      function updateBatterySizing() {
+        const eclWh = Math.max(0, safeNum('calc-bat-ecl-wh', 7.0));
+        const usablePct = Math.max(1, Math.min(100, safeNum('calc-bat-usable', 80)));
+        const delivPct = Math.max(1, Math.min(100, safeNum('calc-bat-eff', 90)));
+        const marginPct = Math.max(0, safeNum('calc-bat-margin', 15));
+
+        const fUsable = usablePct / 100;
+        const fDeliv = delivPct / 100;
+        const baseNominalWh = eclWh / (fUsable * fDeliv);
+        const designNominalWh = baseNominalWh * (1 + marginPct / 100);
+        const designNominalJ = designNominalWh * 3600;
+
+        document.getElementById('res-battery-sizing').innerHTML = `
+          <div class="flex justify-between text-slate-400">
+            <span>Required Energy from Battery Cells:</span>
+            <span class="text-white">${eclWh.toFixed(2)} Wh / ${fDeliv.toFixed(2)} = <strong>${(eclWh / fDeliv).toFixed(2)} Wh</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Nominal Capacity (before margin):</span>
+            <span class="text-white">${eclWh.toFixed(2)} / (${fUsable.toFixed(2)} × ${fDeliv.toFixed(2)}) = <strong>${baseNominalWh.toFixed(2)} Wh</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400 border-t border-slate-800 pt-1.5">
+            <span>Recommended Capacity (+${marginPct.toFixed(0)}% margin):</span>
+            <span class="text-cyan-300 font-bold text-sm">${designNominalWh.toFixed(2)} Wh</span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>SI Energy Equivalent (Joules):</span>
+            <span class="text-slate-300">${designNominalJ.toFixed(0)} J</span>
+          </div>
+        `;
+      }
+
+      // 3. Science Batch & Radio Downlink Calculator
+      function updateRadioCapacity() {
+        const imgCount = Math.max(1, safeNum('calc-img-count', 12));
+        const compRatio = Math.max(1, safeNum('calc-img-comp', 2.0));
+        const rateMbps = Math.max(0.01, safeNum('calc-rf-rate', 0.8));
+        const durMin = Math.max(0.1, safeNum('calc-rf-dur', 3));
+        const factor = Math.max(1, safeNum('calc-rf-mult', 1.2));
+
+        // 1,000 x 1,000 px * 2 bands * 8 bits = 16,000,000 bits = 2,000,000 bytes = 2.0 MB per image
+        const rawPerImgMB = 2.0;
+        const rawBatchMB = imgCount * rawPerImgMB;
+        const compBatchMB = rawBatchMB / compRatio;
+        const reqCapMB = compBatchMB * factor;
+
+        const durSec = durMin * 60;
+        const totalMbit = rateMbps * durSec;
+        const usableCapMB = totalMbit / 8; // 1 MB = 1,000,000 bytes = 8,000,000 bits
+        const minCompRatio = rawBatchMB / (usableCapMB / factor);
+        const pass = usableCapMB >= reqCapMB;
+
+        document.getElementById('res-radio-capacity').innerHTML = `
+          <div class="flex justify-between text-slate-400">
+            <span>Raw Batch (${imgCount} × 2.0 MB):</span>
+            <span class="text-white"><strong>${rawBatchMB.toFixed(1)} MB</strong> (${(rawBatchMB * 8).toFixed(0)} Mbit)</span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Compressed Batch (${compRatio.toFixed(2)}:1):</span>
+            <span class="text-white"><strong>${compBatchMB.toFixed(2)} MB</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Required Capacity (${factor.toFixed(2)}× allowance):</span>
+            <span class="text-cyan-300 font-semibold">${reqCapMB.toFixed(2)} MB</span>
+          </div>
+          <div class="flex justify-between text-slate-400 border-t border-slate-800 pt-1.5">
+            <span>Usable Link Capacity (${durSec.toFixed(0)} s):</span>
+            <span class="text-white">${totalMbit.toFixed(1)} Mbit = <strong>${usableCapMB.toFixed(2)} MB</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Minimum Compression Needed:</span>
+            <span class="text-white"><strong>${minCompRatio.toFixed(2)}:1</strong></span>
+          </div>
+          <div class="flex justify-between items-center pt-1">
+            <span class="text-slate-300 font-semibold">Downlink Compliance:</span>
+            <span class="px-2 py-0.5 rounded font-bold ${pass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}">
+              ${usableCapMB.toFixed(2)} MB ${pass ? '≥' : '<'} ${reqCapMB.toFixed(2)} MB (${pass ? 'PASS' : 'FAIL'})
+            </span>
+          </div>
+        `;
+      }
+
+      // 4. Pointing Accuracy & Ground Displacement Calculator
+      function updatePointing() {
+        const hMeters = Math.max(0, safeNum('calc-orb-h', 500000));
+        const thetaRad = Math.max(0, safeNum('calc-ang-err', 0.0001));
+        const gsdMeters = Math.max(0.1, safeNum('calc-gsd-m', 20));
+
+        const dispMeters = hMeters * thetaRad;
+        const pixelsShift = dispMeters / gsdMeters;
+        const arcsec = thetaRad * (180 / Math.PI) * 3600;
+
+        document.getElementById('res-pointing').innerHTML = `
+          <div class="flex justify-between text-slate-400">
+            <span>Angular Error Equivalent:</span>
+            <span class="text-white">${(thetaRad * 1000).toFixed(3)} mrad (${arcsec.toFixed(2)} arcsec)</span>
+          </div>
+          <div class="flex justify-between text-slate-400 border-t border-slate-800 pt-1.5">
+            <span>Ground Displacement (Δx ≈ h · θ):</span>
+            <span class="text-cyan-300 font-bold text-sm">${dispMeters.toFixed(2)} m</span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Image Pixel Shift (@ ${gsdMeters.toFixed(0)} m GSD):</span>
+            <span class="text-white"><strong>${pixelsShift.toFixed(2)} pixels</strong></span>
+          </div>
+        `;
+      }
+
+      // 5. Mass Budget & Margin Calculator
+      function updateMassBudget() {
+        const mCam = Math.max(0, safeNum('mass-cam', 2.4));
+        const mEps = Math.max(0, safeNum('mass-eps', 2.1));
+        const mStr = Math.max(0, safeNum('mass-str', 1.6));
+        const mAvi = Math.max(0, safeNum('mass-avi', 2.7));
+        const mDelta = Math.max(0, safeNum('mass-delta', 0.2));
+
+        const maxMass = 10.0;
+        const minUnallocReq = 1.0;
+
+        const subSum = mCam + mEps + mStr + mAvi;
+        const totalMass = subSum + mDelta;
+        const unallocMass = maxMass - totalMass;
+
+        const massPass = totalMass <= maxMass && unallocMass >= minUnallocReq;
+
+        document.getElementById('res-mass-budget').innerHTML = `
+          <div class="flex justify-between text-slate-400">
+            <span>Sum of Listed Subsystems:</span>
+            <span class="text-white"><strong>${subSum.toFixed(2)} kg</strong></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Reconciliation Delta:</span>
+            <span class="text-amber-300">+${mDelta.toFixed(2)} kg</span>
+          </div>
+          <div class="flex justify-between text-slate-400 border-t border-slate-800 pt-1.5">
+            <span>Total Spacecraft Mass:</span>
+            <span class="text-cyan-300 font-bold text-sm">${totalMass.toFixed(2)} kg <span class="text-slate-400 font-normal">/ 10.0 kg max</span></span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Unallocated Mass Margin:</span>
+            <span class="font-bold ${unallocMass >= minUnallocReq ? 'text-emerald-400' : 'text-red-400'}">
+              ${unallocMass.toFixed(2)} kg (Req: ≥ 1.00 kg)
+            </span>
+          </div>
+          <div class="flex justify-between items-center pt-1">
+            <span class="text-slate-300 font-semibold">Mass Requirement Status:</span>
+            <span class="px-2 py-0.5 rounded font-bold ${massPass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}">
+              ${massPass ? 'COMPLIANT (PASS)' : 'MARGIN VIOLATION'}
+            </span>
+          </div>
+        `;
+      }
+
+      // Embedded Subsystem Quick Calculators (Section C)
+      function updateQuickSubsystemWidgets() {
+        // EPS Quick Widget
+        const sunW = Math.max(0, safeNum('eps-q-sun-p', 18));
+        const eclW = Math.max(0, safeNum('eps-q-ecl-p', 12));
+        const arrW = Math.max(0, safeNum('eps-q-arr-p', 33));
+        const sunWh = sunW * 1.0;
+        const eclWh = eclW * (35 / 60);
+        const reqWh = sunWh + eclWh / 0.8;
+        const genWh = arrW * 1.0;
+        const diff = genWh - reqWh;
+
+        const epsOut = document.getElementById('eps-quick-output');
+        if (epsOut) {
+          epsOut.innerHTML = `
+            <div class="flex justify-between"><span class="text-slate-400">60 min Sunlight + Recharge (80% RT):</span><span class="text-white">${reqWh.toFixed(2)} Wh</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">60 min Array Generation:</span><span class="text-white">${genWh.toFixed(2)} Wh</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Net Orbital Energy Margin:</span><span class="${diff >= 0 ? 'text-emerald-400' : 'text-red-400'} font-bold">${diff >= 0 ? '+' : ''}${diff.toFixed(2)} Wh</span></div>
+          `;
+        }
+
+        // Comms Quick Widget
+        const rate = Math.max(0.01, safeNum('comms-q-rate', 0.8));
+        const dur = Math.max(0.1, safeNum('comms-q-dur', 3));
+        const batch = Math.max(0.1, safeNum('comms-q-batch', 12));
+        const capMB = (rate * dur * 60) / 8;
+        const reqMB = batch * 1.2;
+        const ok = capMB >= reqMB;
+
+        const commsOut = document.getElementById('comms-quick-output');
+        if (commsOut) {
+          commsOut.innerHTML = `
+            <div class="flex justify-between"><span class="text-slate-400">Usable Downlink Capacity:</span><span class="text-white">${capMB.toFixed(2)} MB</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Required Capacity (1.20× batch):</span><span class="text-cyan-300">${reqMB.toFixed(2)} MB</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Link Margin Status:</span><span class="${ok ? 'text-emerald-400' : 'text-red-400'} font-bold">${ok ? 'PASS' : 'INSUFFICIENT'} (${(capMB - reqMB >= 0 ? '+' : '') + (capMB - reqMB).toFixed(2)} MB)</span></div>
+          `;
+        }
+      }
+
+      function resetAll() {
+        const defaults = {
+          'calc-sun-min': 60,
+          'calc-sun-w': 18,
+          'calc-arr-w': 33,
+          'calc-ecl-min': 35,
+          'calc-ecl-w': 12,
+          'calc-rt-eff': 80,
+          'calc-bat-ecl-wh': 7.0,
+          'calc-bat-usable': 80,
+          'calc-bat-eff': 90,
+          'calc-bat-margin': 15,
+          'calc-img-count': 12,
+          'calc-img-comp': 2.0,
+          'calc-rf-rate': 0.8,
+          'calc-rf-dur': 3,
+          'calc-rf-mult': 1.20,
+          'calc-orb-h': 500000,
+          'calc-ang-err': 0.0001,
+          'calc-gsd-m': 20,
+          'mass-cam': 2.4,
+          'mass-eps': 2.1,
+          'mass-str': 1.6,
+          'mass-avi': 2.7,
+          'mass-delta': 0.2
+        };
+        Object.entries(defaults).forEach(([id, val]) => {
+          const el = document.getElementById(id);
+          if (el) el.value = val;
+        });
+        recalculateAll();
+      }
+
+      function recalculateAll() {
+        updatePowerEnergy();
+        updateBatterySizing();
+        updateRadioCapacity();
+        updatePointing();
+        updateMassBudget();
+        updateQuickSubsystemWidgets();
+      }
+
+      function init() {
+        document.querySelectorAll('.eng-input').forEach((input) => {
+          input.addEventListener('input', recalculateAll);
+        });
+
+        document.getElementById('btn-reset-all-calcs').addEventListener('click', resetAll);
+
+        document.getElementById('btn-toggle-pass-preset').addEventListener('click', (e) => {
+          const durInput = document.getElementById('calc-rf-dur');
+          const isCurrentlyThree = parseFloat(durInput.value) === 3;
+          durInput.value = isCurrentlyThree ? 6 : 3;
+          e.target.textContent = isCurrentlyThree ? 'Switch to 3 min Pass' : 'Switch to 6 min Pass';
+          updateRadioCapacity();
+        });
+
+        document.getElementById('eps-quick-reset').addEventListener('click', () => {
+          document.getElementById('eps-q-sun-p').value = 18;
+          document.getElementById('eps-q-ecl-p').value = 12;
+          document.getElementById('eps-q-arr-p').value = 33;
+          updateQuickSubsystemWidgets();
+        });
+
+        document.getElementById('comms-quick-reset').addEventListener('click', () => {
+          document.getElementById('comms-q-rate').value = 0.8;
+          document.getElementById('comms-q-dur').value = 3;
+          document.getElementById('comms-q-batch').value = 12;
+          updateQuickSubsystemWidgets();
+        });
+
+        recalculateAll();
+      }
+
+      return { init };
+    })();
+
+    /* ========================================================================
+       MODULE 3: INTERACTIVE 2D ORBITAL & ECLIPSE SIMULATOR (HTML5 CANVAS)
+       ======================================================================== */
+    const OrbitalSimulator = (() => {
+      let canvas, ctx;
+      let orbitTimeMin = 15.0; // 0 to 95 min (0..60 sunlight, 60..95 eclipse)
+      let isPlaying = true;
+      let lastTimestamp = 0;
+
+      function resizeCanvas() {
+        if (!canvas) return;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function updateTelemetryUI() {
+        const isEclipse = orbitTimeMin >= 60;
+        const illumEl = document.getElementById('orbit-state-illum');
+        const powerEl = document.getElementById('orbit-state-power');
+        const actEl = document.getElementById('orbit-state-activity');
+
+        document.getElementById('orbit-time-label').textContent = `${orbitTimeMin.toFixed(1)} min`;
+        document.getElementById('orbit-time-slider').value = orbitTimeMin.toFixed(1);
+
+        if (isEclipse) {
+          illumEl.textContent = 'ECLIPSE (Umbra Shadow)';
+          illumEl.className = 'font-bold text-indigo-300 mt-0.5';
+          powerEl.textContent = '12 W (Battery Discharge)';
+        } else {
+          illumEl.textContent = 'SUNLIGHT (33 W Array)';
+          illumEl.className = 'font-bold text-amber-300 mt-0.5';
+          powerEl.textContent = '18 W Mean (Charging)';
+        }
+
+        // Mission operational zones along the 95-min orbit
+        if (orbitTimeMin >= 18 && orbitTimeMin <= 26) {
+          actEl.textContent = 'Flood Target Imaging (25 W)';
+          actEl.className = 'font-bold text-emerald-400 mt-0.5';
+        } else if (orbitTimeMin >= 46 && orbitTimeMin <= 52) {
+          actEl.textContent = 'Ground Station Downlink (0.8 Mbit/s)';
+          actEl.className = 'font-bold text-cyan-300 mt-0.5';
+        } else {
+          actEl.textContent = 'Nominal Attitude Hold';
+          actEl.className = 'font-bold text-slate-300 mt-0.5';
+        }
+      }
+
+      function draw() {
+        if (!canvas || !ctx) return;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w * 0.48;
+        const cy = h * 0.52;
+        const earthR = Math.min(w, h) * 0.22;
+        const orbitR = Math.min(w, h) * 0.37;
+
+        // Solar Rays coming from Left (-X)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.16)';
+        ctx.lineWidth = 1;
+        for (let i = -3; i <= 3; i++) {
+          const y = cy + i * (orbitR * 0.28);
+          ctx.beginPath();
+          ctx.moveTo(12, y);
+          ctx.lineTo(cx - orbitR - 14, y);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '600 11px "JetBrains Mono", monospace';
+        ctx.fillText('SOLAR FLUX →', 14, cy - orbitR * 0.92);
+        ctx.restore();
+
+        // Earth Cylindrical Eclipse Umbra Cone extending Right (+X)
+        // Eclipse spans 35/95 of orbit (~132.6 deg centered around +X axis)
+        const eclipseHalfAngle = ((35 / 95) * Math.PI);
+        ctx.save();
+        const shadowGrad = ctx.createLinearGradient(cx, cy, cx + orbitR * 1.4, cy);
+        shadowGrad.addColorStop(0, 'rgba(15, 23, 42, 0.85)');
+        shadowGrad.addColorStop(1, 'rgba(2, 6, 23, 0.95)');
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - earthR);
+        ctx.lineTo(w, cy - earthR);
+        ctx.lineTo(w, cy + earthR);
+        ctx.lineTo(cx, cy + earthR);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#818cf8';
+        ctx.font = '600 11px "JetBrains Mono", monospace';
+        ctx.fillText('EARTH SHADOW (35 min)', cx + earthR + 14, cy + 4);
+        ctx.restore();
+
+        // Orbital Track Circle (95 min period)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, orbitR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Earth Globe (Daylight Left Hemisphere / Night Right Hemisphere)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, earthR, 0, Math.PI * 2);
+        ctx.fillStyle = '#0c4a6e';
+        ctx.fill();
+
+        // Night hemisphere overlay
+        ctx.beginPath();
+        ctx.arc(cx, cy, earthR, -Math.PI / 2, Math.PI / 2);
+        ctx.fillStyle = '#071326';
+        ctx.fill();
+
+        // Atmosphere Rim
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, earthR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = '600 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('EARTH', cx, cy - 4);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.fillText('R ≈ 6,371 km', cx, cy + 11);
+        ctx.restore();
+
+        // Flood Target Marker on Earth Surface (~t = 22 min)
+        const targetAngle = -eclipseHalfAngle - ((22 / 60) * (2 * Math.PI - 2 * eclipseHalfAngle));
+        const tx = cx + earthR * Math.cos(targetAngle);
+        const ty = cy + earthR * Math.sin(targetAngle);
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#6ee7b7';
+        ctx.fillText('Flood Basin', tx - 38, ty - 8);
+
+        // Ground Station Marker & Visibility Cone (~t = 49 min)
+        const gsAngle = -eclipseHalfAngle - ((49 / 60) * (2 * Math.PI - 2 * eclipseHalfAngle));
+        const gsx = cx + earthR * Math.cos(gsAngle);
+        const gsy = cy + earthR * Math.sin(gsAngle);
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 212, 255, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(gsx, gsy);
+        ctx.arc(gsx, gsy, orbitR - earthR + 18, gsAngle - 0.42, gsAngle + 0.42);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#00d4ff';
+        ctx.beginPath();
+        ctx.arc(gsx, gsy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.fillText('Ground Station', gsx - 44, gsy + 15);
+        ctx.restore();
+
+        // Map orbitTimeMin (0..60 sunlight, 60..95 eclipse) to orbital angle
+        let satAngle;
+        if (orbitTimeMin <= 60) {
+          const sunFrac = orbitTimeMin / 60;
+          const sunArc = 2 * Math.PI - 2 * eclipseHalfAngle;
+          satAngle = -eclipseHalfAngle - sunFrac * sunArc;
+        } else {
+          const eclFrac = (orbitTimeMin - 60) / 35;
+          satAngle = eclipseHalfAngle - eclFrac * (2 * eclipseHalfAngle);
+        }
+
+        const sx = cx + orbitR * Math.cos(satAngle);
+        const sy = cy + orbitR * Math.sin(satAngle);
+
+        // Nadir Pointing Vector Line from Satellite to Earth Center
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 212, 255, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(cx + earthR * Math.cos(satAngle), cy + earthR * Math.sin(satAngle));
+        ctx.stroke();
+        ctx.restore();
+
+        // Draw FenWatch Satellite Icon at (sx, sy)
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(satAngle + Math.PI / 2);
+
+        // Solar Wings
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(-16, -2.5, 32, 5);
+        // Bus Body
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-5, -5, 10, 10);
+        // Nadir Camera Lens
+        ctx.fillStyle = '#00d4ff';
+        ctx.fillRect(-2.5, 5, 5, 3);
+        ctx.restore();
+
+        // Label near Satellite
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        ctx.fillText('FENWATCH (500 km)', sx + 12, sy - 10);
+      }
+
+      function loop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        const dt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        if (isPlaying) {
+          orbitTimeMin = (orbitTimeMin + dt * 4.5) % 95;
+          updateTelemetryUI();
+        }
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function init() {
+        canvas = document.getElementById('orbit-canvas');
+        if (!canvas) return;
+        ctx = canvas.getContext('2d');
+        resizeCanvas();
+
+        window.addEventListener('resize', resizeCanvas);
+
+        document.getElementById('btn-orbit-play').addEventListener('click', (e) => {
+          isPlaying = !isPlaying;
+          e.target.textContent = isPlaying ? 'Pause Orbit' : 'Resume Orbit';
+        });
+
+        document.getElementById('orbit-time-slider').addEventListener('input', (e) => {
+          isPlaying = false;
+          document.getElementById('btn-orbit-play').textContent = 'Resume Orbit';
+          orbitTimeMin = parseFloat(e.target.value);
+          updateTelemetryUI();
+          draw();
+        });
+
+        updateTelemetryUI();
+        requestAnimationFrame(loop);
+      }
+
+      return { init };
+    })();
+
+    /* ========================================================================
+       MODULE 4: MISSION DATA WORKFLOW PIPELINE ANIMATOR
+       ======================================================================== */
+    const WorkflowAnimator = (() => {
+      const stages = [
+        {
+          title: 'STAGE 01: Flood-Affected Area Observation',
+          text: 'FenWatch passes over the flood-monitoring zone at 500,000 m altitude. Attitude control aligns the optical axis nadir so the 20 m GSD swath covers the target inundation region.',
+          data: 'Optical Scene Acquisition'
+        },
+        {
+          title: 'STAGE 02: Dual-Band 8-Bit Image Capture',
+          text: 'The 2.4 kg optical camera draws 25 W instantaneous power to capture 12 frames (1,000 × 1,000 pixels, 2 spectral bands, 8 bits/sample), generating 24.0 MB of raw science imagery.',
+          data: '24.0 MB Raw Science Data'
+        },
+        {
+          title: 'STAGE 03: Onboard Computer Processing & Storage',
+          text: 'The Onboard Computer executes 2:1 lossless compression, reducing the 12-image batch from 24.0 MB to 12.0 MB and storing it in solid-state memory ahead of ground station acquisition.',
+          data: '12.0 MB Compressed Batch'
+        },
+        {
+          title: 'STAGE 04: Ground Station RF Downlink',
+          text: 'During ground station visibility (6 min nominal = 36 MB capacity; 3 min shortened = 18 MB capacity), the RF transmitter downlinks the 12 MB batch at 0.8 Mbit/s (120 s active data transfer).',
+          data: '0.8 Mbit/s RF Downlink'
+        },
+        {
+          title: 'STAGE 05: Ground Segment Processing & Flood Mapping',
+          text: 'Ground systems decompress the 12 frames, apply geometric correction (accounting for 50 m pointing precision at 0.0001 rad), and classify water extent from the two spectral bands.',
+          data: '20 m GSD Inundation Map'
+        },
+        {
+          title: 'STAGE 06: Flood Information Delivery to End Users',
+          text: 'Processed flood extent maps and alerts are distributed to civil protection and hydrological authorities well within the 180-minute end-to-end delivery requirement.',
+          data: 'Delivered ≤ 180 min Limit'
+        }
+      ];
+
+      let activeIdx = 0;
+      let autoCycle = true;
+      let timerId = null;
+
+      function renderStage(idx) {
+        activeIdx = idx % stages.length;
+        const info = stages[activeIdx];
+
+        document.getElementById('wf-detail-title').textContent = info.title;
+        document.getElementById('wf-detail-text').textContent = info.text;
+        document.getElementById('wf-detail-data').textContent = info.data;
+
+        document.querySelectorAll('.wf-card').forEach((card, i) => {
+          const isCurrent = i === activeIdx;
+          card.classList.toggle('border-cyan-400', isCurrent);
+          card.classList.toggle('bg-cyan-500/15', isCurrent);
+          card.classList.toggle('border-slate-800', !isCurrent);
+          card.classList.toggle('bg-slate-950/75', !isCurrent);
+        });
+      }
+
+      function startTimer() {
+        if (timerId) clearInterval(timerId);
+        timerId = setInterval(() => {
+          if (autoCycle) {
+            renderStage(activeIdx + 1);
+          }
+        }, 3600);
+      }
+
+      function init() {
+        document.querySelectorAll('.wf-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            autoCycle = false;
+            document.getElementById('btn-wf-auto').textContent = 'Auto-Cycle: OFF';
+            renderStage(parseInt(card.dataset.wf, 10));
+          });
+        });
+
+        document.getElementById('btn-wf-step').addEventListener('click', () => {
+          renderStage(activeIdx + 1);
+        });
+
+        document.getElementById('btn-wf-auto').addEventListener('click', (e) => {
+          autoCycle = !autoCycle;
+          e.target.textContent = `Auto-Cycle: ${autoCycle ? 'ON' : 'OFF'}`;
+        });
+
+        renderStage(0);
+        startTimer();
+      }
+
+      return { init };
+    })();
+
+    /* ========================================================================
+       MODULE 5: UI NAVIGATION & SUBSYSTEM TABS CONTROLLER
+       ======================================================================== */
+    const UIController = (() => {
+      function init() {
+        // Mobile Menu Toggle
+        const mobileBtn = document.getElementById('mobile-menu-btn');
+        const mobileNav = document.getElementById('mobile-nav');
+        if (mobileBtn && mobileNav) {
+          mobileBtn.addEventListener('click', () => {
+            mobileNav.classList.toggle('hidden');
+          });
+          mobileNav.querySelectorAll('a').forEach((link) => {
+            link.addEventListener('click', () => {
+              mobileNav.classList.add('hidden');
+            });
+          });
+        }
+
+        // Subsystem Tabs Switching
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        const subPanels = document.querySelectorAll('.subpanel');
+
+        tabBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetKey = btn.dataset.subtab;
+
+            tabBtns.forEach((b) => {
+              const active = b === btn;
+              b.classList.toggle('active', active);
+              b.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+
+            subPanels.forEach((panel) => {
+              panel.classList.toggle('hidden', panel.id !== `subpanel-${targetKey}`);
+            });
+          });
+        });
+      }
+
+      return { init };
+    })();
+
+    /* ========================================================================
+       INITIALIZE ALL MODULES ON WINDOW LOAD
+       ======================================================================== */
+    window.addEventListener('load', () => {
+      UIController.init();
+      Satellite3DEngine.init();
+      EngineeringCalculators.init();
+      OrbitalSimulator.init();
+      WorkflowAnimator.init();
+    });
+  </script>
+</body>
+</html>
